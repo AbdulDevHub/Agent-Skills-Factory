@@ -320,7 +320,7 @@ const copilotMcpNames = () => {
 const removeRun = dir => rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
 
 // Grok Build (xAI). The user does not trust xAI with data, so every run:
-// - refuses to start unless ~/.grok/config.toml and requirements.toml pin the upload kill switches;
+// - refuses to start unless ~/.grok/config.toml pins the upload kill switches;
 // - forces telemetry/trace upload off through env (env beats config for traces), web fetch, subagents and memory off;
 // - runs headless in the history-free copy with shell denied and the sandbox on;
 // - gets a sealed, empty HOME so it can't see ~/.claude (CLAUDE.md, sessions, settings), ~/.agents or ~/.cursor.
@@ -328,7 +328,7 @@ const removeRun = dir => rmSync(dir, { recursive: true, force: true, maxRetries:
 const GROK_PINS = [/^\s*disable_codebase_upload\s*=\s*true/m, /^\s*trace_upload\s*=\s*false/m, /^\s*telemetry\s*=\s*false/m, /^\s*sessions\s*=\s*false/m]
 const runGrok = ({ id, root, dir, env, task, model }) => {
   const grokHome = process.env.GROK_HOME || join(HOME, '.grok')
-  for (const f of ['config.toml', 'requirements.toml']) {
+  for (const f of ['config.toml']) { // requirements.toml is xAI-managed: grok login deletes it
     const p = join(grokHome, f)
     const t = existsSync(p) ? readFileSync(p, 'utf8') : ''
     if (!GROK_PINS.every(r => r.test(t))) fail(`refusing to run Grok: ${p} is missing the privacy pins (see SETUP.md, Grok section)`)
@@ -341,8 +341,13 @@ const runGrok = ({ id, root, dir, env, task, model }) => {
     GROK_WEB_FETCH: '0', GROK_SUBAGENTS: '0', GROK_MEMORY: '0', GROK_SANDBOX: 'workspace',
   })
   const prompt = `${task}\n\nRules: you can only read and edit files in this folder; there is no shell. Do not try to run tests or commands. When done, reply with a short summary of what you changed and anything left undone.`
-  const args = ['-p', prompt, '--permission-mode', 'acceptEdits', '--deny', 'Bash', '--sandbox', 'workspace',
-    '--disable-web-search', '--no-memory', '--no-subagents']
+  // Headless runs can't answer approval prompts, so edits only land with --always-approve. That is safe only
+  // because --tools is an allow-list of file tools: no terminal, scheduler, MCP (use_tool), image or feedback tools exist.
+  // (Grok's sandbox is not enforced on Windows; it warns "no sandbox enforcement for this platform".)
+  const args = ['-p', prompt, '--tools', 'read_file,search_replace,write,list_dir,grep,todo_write', '--always-approve',
+    // search_tool/use_tool are always added and can reach tools outside the allow-list, so remove them too.
+    '--disallowed-tools', 'search_tool,use_tool,run_terminal_command', '--deny', 'run_terminal_command', '--sandbox', 'workspace', '--disable-web-search', '--no-memory', '--no-subagents']
+  if (process.env.HELPER_GROK_DEBUG) args.push('--output-format', 'streaming-json')
   if (model) args.push('--model', model)
   writeJson(join(RUNS, `${id}.json`), { id, root, dir, model: model ?? 'grok-default', grok: true, task, startedMs: Date.now() })
   if (git(['status', '--porcelain'], root)) say('note: your uncommitted changes are not in the helper copy (it starts from HEAD)')

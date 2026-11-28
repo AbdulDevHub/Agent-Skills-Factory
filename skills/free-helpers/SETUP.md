@@ -68,9 +68,13 @@ Added 2026-11-27. The user doesn't trust xAI, so the CLI runs only through `help
 - Login: `grok login` (X or Grok account; free tier with unpublished limits).
 - Privacy pins (keys from community traffic analysis of grok 0.2.93, not from xAI's docs):
   - `~/.grok/config.toml`: `[features] telemetry = false`, `web_fetch = false`; `[telemetry] trace_upload = false`; `[harness] disable_codebase_upload = true`; `[cli] auto_update = false`.
-  - `~/.grok/requirements.toml`: the same privacy keys (top config layer, beats env and remote settings).
+  - Not `requirements.toml`: xAI manages it, and `grok login` deleted the copy we pinned (2026-11-27).
   - The helper refuses to run without them and forces `GROK_TELEMETRY_ENABLED=false`, `GROK_TELEMETRY_TRACE_UPLOAD=false`, `GROK_DISABLE_AUTOUPDATER=1`, with web fetch, subagents and memory off.
 - **Claude import:** by default Grok reads `~/.claude` (CLAUDE.md, skills, MCPs, hooks, settings and past Claude sessions), plus `~/.agents` and Cursor/Codex. Both TOML files pin `[compat.claude]`, `[compat.cursor]` and `[compat.codex]` to false, and the helper also runs grok with a sealed empty HOME (`%LOCALAPPDATA%\grok-iso-home`, with `GROK_HOME` pointing at the real `~/.grok`). Running plain `grok` yourself still sees `~/.agents` skills and agents.
+- **Tools:** headless edits need `--always-approve`, so the helper passes an allow-list (`--tools read_file,search_replace,write,list_dir,grep,todo_write`) and removes `search_tool,use_tool,run_terminal_command`. Tested 2026-11-27 (grok 1.0.92, model grok-4.7): asked to run `whoami`, Grok had no shell tool and only edited the file.
+- **Sandbox:** `--sandbox workspace` is NOT enforced on Windows (grok warns "no sandbox enforcement for this platform"); the tool allow-list and the throwaway copy are the real limits.
+- **Debug:** `HELPER_GROK_DEBUG=1 helper code --grok …` prints Grok's event stream (tool calls, stop reason).
+- **Account:** `auth.json` showed `coding_data_retention_opt_out: true` after login. Check usage with `/usage` inside grok (`grok usage` doesn't work yet).
 - One-time: `/privacy opt-out` inside grok; on grok.com, Settings > Data, turn off "Improve the model".
 - Check: `grok inspect` lists the loaded configs. Recheck the pins after any manual `grok update`.
 - Optional backstop: firewall-block `storage.googleapis.com` for grok.exe.
