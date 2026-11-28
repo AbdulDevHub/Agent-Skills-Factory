@@ -75,6 +75,10 @@ Added 2026-11-27. The user doesn't trust xAI, so the CLI runs only through `help
 - **Sandbox:** `--sandbox workspace` is NOT enforced on Windows (grok warns "no sandbox enforcement for this platform"); the tool allow-list and the throwaway copy are the real limits.
 - **Debug:** `HELPER_GROK_DEBUG=1 helper code --grok …` prints Grok's event stream (tool calls, stop reason).
 - **Account:** `auth.json` showed `coding_data_retention_opt_out: true` after login. Check usage with `/usage` inside grok (`grok usage` doesn't work yet).
+- **Interactive use:** `grok` on PATH is `~/.local/bin/grok.cmd`, a sealed launcher (empty HOME at `%LOCALAPPDATA%\grok-iso-home` with `.gitconfig` copied in, telemetry, crash reports and auto-update off). `~/.grok/bin` was removed from the User PATH on purpose. This matters because Grok imports `~/.claude/settings.json` permission rules with no compat switch to stop it; under the launcher it sees only the 10 deny rules in `~/.grok/config.toml`.
+- **Per-project skills:** `<project>/.agents/skills/<name>` (junction from `~/.agents/skills/<name>`); they load once the folder is trusted. The home library is hidden (`[skills] ignore`). Bundled `resume-claude/codex/cursor` are disabled.
+- **MCPs:** `grok mcp add <name> -- <command> <args>` (user level) or `[mcp_servers.<name>]` in `<project>/.grok/config.toml` (needs folder trust).
+- **Official keys confirmed in `~/.grok/docs/user-guide/26-config-reference.md` (1.0.92):** `features.telemetry`, `telemetry.trace_upload`, `features.remote_fetch`, `harness.disable_workspace_teleport` (per-turn workspace snapshots), `diagnostics.error_reporting`. `harness.disable_codebase_upload` is not in the 1.0.92 docs but is kept.
 - One-time: `/privacy opt-out` inside grok; on grok.com, Settings > Data, turn off "Improve the model".
 - Check: `grok inspect` lists the loaded configs. Recheck the pins after any manual `grok update`.
 - Optional backstop: firewall-block `storage.googleapis.com` for grok.exe.
