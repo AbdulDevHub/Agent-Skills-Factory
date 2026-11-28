@@ -70,6 +70,7 @@ Added 2026-11-27. The user doesn't trust xAI, so the CLI runs only through `help
   - `~/.grok/config.toml`: `[features] telemetry = false`, `web_fetch = false`; `[telemetry] trace_upload = false`; `[harness] disable_codebase_upload = true`; `[cli] auto_update = false`.
   - `~/.grok/requirements.toml`: the same privacy keys (top config layer, beats env and remote settings).
   - The helper refuses to run without them and forces `GROK_TELEMETRY_ENABLED=false`, `GROK_TELEMETRY_TRACE_UPLOAD=false`, `GROK_DISABLE_AUTOUPDATER=1`, with web fetch, subagents and memory off.
+- **Claude import:** by default Grok reads `~/.claude` (CLAUDE.md, skills, MCPs, hooks, settings and past Claude sessions), plus `~/.agents` and Cursor/Codex. Both TOML files pin `[compat.claude]`, `[compat.cursor]` and `[compat.codex]` to false, and the helper also runs grok with a sealed empty HOME (`%LOCALAPPDATA%\grok-iso-home`, with `GROK_HOME` pointing at the real `~/.grok`). Running plain `grok` yourself still sees `~/.agents` skills and agents.
 - One-time: `/privacy opt-out` inside grok; on grok.com, Settings > Data, turn off "Improve the model".
 - Check: `grok inspect` lists the loaded configs. Recheck the pins after any manual `grok update`.
 - Optional backstop: firewall-block `storage.googleapis.com` for grok.exe.

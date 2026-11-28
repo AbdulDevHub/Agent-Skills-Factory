@@ -322,8 +322,10 @@ const removeRun = dir => rmSync(dir, { recursive: true, force: true, maxRetries:
 // Grok Build (xAI). The user does not trust xAI with data, so every run:
 // - refuses to start unless ~/.grok/config.toml and requirements.toml pin the upload kill switches;
 // - forces telemetry/trace upload off through env (env beats config for traces), web fetch, subagents and memory off;
-// - runs headless in the history-free copy with shell denied and the sandbox on.
-const GROK_PINS = [/^\s*disable_codebase_upload\s*=\s*true/m, /^\s*trace_upload\s*=\s*false/m, /^\s*telemetry\s*=\s*false/m]
+// - runs headless in the history-free copy with shell denied and the sandbox on;
+// - gets a sealed, empty HOME so it can't see ~/.claude (CLAUDE.md, sessions, settings), ~/.agents or ~/.cursor.
+//   By default Grok imports all of those; the [compat.*] = false pins are the second layer.
+const GROK_PINS = [/^\s*disable_codebase_upload\s*=\s*true/m, /^\s*trace_upload\s*=\s*false/m, /^\s*telemetry\s*=\s*false/m, /^\s*sessions\s*=\s*false/m]
 const runGrok = ({ id, root, dir, env, task, model }) => {
   const grokHome = process.env.GROK_HOME || join(HOME, '.grok')
   for (const f of ['config.toml', 'requirements.toml']) {
@@ -331,17 +333,22 @@ const runGrok = ({ id, root, dir, env, task, model }) => {
     const t = existsSync(p) ? readFileSync(p, 'utf8') : ''
     if (!GROK_PINS.every(r => r.test(t))) fail(`refusing to run Grok: ${p} is missing the privacy pins (see SETUP.md, Grok section)`)
   }
+  const isoHome = join(process.env.LOCALAPPDATA || tmpdir(), 'grok-iso-home')
+  mkdirSync(isoHome, { recursive: true })
   Object.assign(env, {
+    HOME: isoHome, USERPROFILE: isoHome, GROK_HOME: grokHome,
     GROK_TELEMETRY_ENABLED: 'false', GROK_TELEMETRY_TRACE_UPLOAD: 'false', GROK_DISABLE_AUTOUPDATER: '1',
     GROK_WEB_FETCH: '0', GROK_SUBAGENTS: '0', GROK_MEMORY: '0', GROK_SANDBOX: 'workspace',
   })
   const prompt = `${task}\n\nRules: you can only read and edit files in this folder; there is no shell. Do not try to run tests or commands. When done, reply with a short summary of what you changed and anything left undone.`
-  const args = ['-p', prompt, '--permission-mode', 'acceptEdits', '--deny', 'Bash', '--sandbox', 'workspace']
+  const args = ['-p', prompt, '--permission-mode', 'acceptEdits', '--deny', 'Bash', '--sandbox', 'workspace',
+    '--disable-web-search', '--no-memory', '--no-subagents']
   if (model) args.push('--model', model)
   writeJson(join(RUNS, `${id}.json`), { id, root, dir, model: model ?? 'grok-default', grok: true, task, startedMs: Date.now() })
   if (git(['status', '--porcelain'], root)) say('note: your uncommitted changes are not in the helper copy (it starts from HEAD)')
   say(`running Grok Build (${model ?? 'default model'}) in ${dir}…`)
-  const run = spawnSync('grok', args, { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30 * 60 * 1000, maxBuffer: 64 * 1024 * 1024 })
+  const grokExe = join(grokHome, 'bin', 'grok.exe')
+  const run = spawnSync(existsSync(grokExe) ? grokExe : 'grok', args, { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30 * 60 * 1000, maxBuffer: 64 * 1024 * 1024 })
   run.model = `grok:${model ?? 'default'}`
   return run
 }
