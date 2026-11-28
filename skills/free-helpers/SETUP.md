@@ -27,7 +27,7 @@
   - Full reference: `copilot help providers`.
 - **How `helper code` runs it:** `copilot -p "<task>" --silent --allow-all-tools --deny-tool shell --deny-tool url --disallow-temp-dir --disable-builtin-mcps --disable-mcp-server <each>`.
   - Denies always win over allows. With no shell, the file tools are limited to the working folder.
-  - Why no `--sandbox`: Copilot's sandbox still lets shell commands read the whole user profile, which includes `.ssh` and the course folders.
+  - Why no `--sandbox`: Copilot's sandbox still lets shell commands read outside the project copy.
   - Permission rules: `copilot help permissions`. Sandboxing: `copilot help sandbox`.
 - **GitHub's own models:** omit the provider settings and pass `--model <name>`. This spends the student plan's AI credits; check with `/usage` or `/model` in an interactive `copilot` session.
 - **Config:** `copilot config --list` and `copilot help config`.
@@ -60,3 +60,16 @@
   - `runs/` (code copies and diffs; `helper code --list` removes copies older than a week)
   - `models-snapshot.json` and `state.json`
 - **Weekly model watch:** the SessionStart hook in `~/.claude/settings.json` runs `helper models --check --quiet`.
+
+## Grok Build (xAI), privacy-locked
+
+Added 2026-11-27. The user doesn't trust xAI, so the CLI runs only through `helper code --grok`.
+- Install: the user runs xAI's official PowerShell installer from `https://x.ai/cli/install.ps1` (auto mode blocks Claude from running it). It puts `grok.exe` and `agent.exe` in `~/.grok/bin`.
+- Login: `grok login` (X or Grok account; free tier with unpublished limits).
+- Privacy pins (keys from community traffic analysis of grok 0.2.93, not from xAI's docs):
+  - `~/.grok/config.toml`: `[features] telemetry = false`, `web_fetch = false`; `[telemetry] trace_upload = false`; `[harness] disable_codebase_upload = true`; `[cli] auto_update = false`.
+  - `~/.grok/requirements.toml`: the same privacy keys (top config layer, beats env and remote settings).
+  - The helper refuses to run without them and forces `GROK_TELEMETRY_ENABLED=false`, `GROK_TELEMETRY_TRACE_UPLOAD=false`, `GROK_DISABLE_AUTOUPDATER=1`, with web fetch, subagents and memory off.
+- One-time: `/privacy opt-out` inside grok; on grok.com, Settings > Data, turn off "Improve the model".
+- Check: `grok inspect` lists the loaded configs. Recheck the pins after any manual `grok update`.
+- Optional backstop: firewall-block `storage.googleapis.com` for grok.exe.

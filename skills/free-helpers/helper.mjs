@@ -1,7 +1,7 @@
 // Hands jobs to free models through the FreeLLMAPI hub, behind a privacy guard. Data lives in ~/.claude/helpers.
 //   helper ask [--model smart|fast|gemini|<id>] [--file f]... [--system s] [--out f] [--strict] "prompt"   ("-" reads stdin)
 //     a pinned model that is rate-limited or failing falls back to "auto" unless --strict
-//   helper code [--model <id>] [--gh] "task"     Copilot CLI edits a history-free copy of HEAD (file tools only), prints a diff
+//   helper code [--model <id>] [--gh|--grok] "task"  Copilot CLI (or Grok Build with --grok) edits a history-free copy of HEAD (file tools only), prints a diff
 //   helper code --list | --clean <id>
 //   helper handoff [--file f]... [--inline] [--copy] "task"   prompt file for the user to paste into Antigravity
 //   helper handoff --check <id>
@@ -319,6 +319,33 @@ const copilotMcpNames = () => {
 }
 const removeRun = dir => rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
 
+// Grok Build (xAI). The user does not trust xAI with data, so every run:
+// - refuses to start unless ~/.grok/config.toml and requirements.toml pin the upload kill switches;
+// - forces telemetry/trace upload off through env (env beats config for traces), web fetch, subagents and memory off;
+// - runs headless in the history-free copy with shell denied and the sandbox on.
+const GROK_PINS = [/^\s*disable_codebase_upload\s*=\s*true/m, /^\s*trace_upload\s*=\s*false/m, /^\s*telemetry\s*=\s*false/m]
+const runGrok = ({ id, root, dir, env, task, model }) => {
+  const grokHome = process.env.GROK_HOME || join(HOME, '.grok')
+  for (const f of ['config.toml', 'requirements.toml']) {
+    const p = join(grokHome, f)
+    const t = existsSync(p) ? readFileSync(p, 'utf8') : ''
+    if (!GROK_PINS.every(r => r.test(t))) fail(`refusing to run Grok: ${p} is missing the privacy pins (see SETUP.md, Grok section)`)
+  }
+  Object.assign(env, {
+    GROK_TELEMETRY_ENABLED: 'false', GROK_TELEMETRY_TRACE_UPLOAD: 'false', GROK_DISABLE_AUTOUPDATER: '1',
+    GROK_WEB_FETCH: '0', GROK_SUBAGENTS: '0', GROK_MEMORY: '0', GROK_SANDBOX: 'workspace',
+  })
+  const prompt = `${task}\n\nRules: you can only read and edit files in this folder; there is no shell. Do not try to run tests or commands. When done, reply with a short summary of what you changed and anything left undone.`
+  const args = ['-p', prompt, '--permission-mode', 'acceptEdits', '--deny', 'Bash', '--sandbox', 'workspace']
+  if (model) args.push('--model', model)
+  writeJson(join(RUNS, `${id}.json`), { id, root, dir, model: model ?? 'grok-default', grok: true, task, startedMs: Date.now() })
+  if (git(['status', '--porcelain'], root)) say('note: your uncommitted changes are not in the helper copy (it starts from HEAD)')
+  say(`running Grok Build (${model ?? 'default model'}) in ${dir}…`)
+  const run = spawnSync('grok', args, { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30 * 60 * 1000, maxBuffer: 64 * 1024 * 1024 })
+  run.model = `grok:${model ?? 'default'}`
+  return run
+}
+
 const code = async argv => {
   const { flags, rest } = parse(argv, ['model', 'clean'])
   if (flags.list) {
@@ -344,7 +371,7 @@ const code = async argv => {
     return
   }
   const task = promptFrom(rest)
-  if (!task.trim()) fail('usage: helper code [--model m] [--gh] "task"')
+  if (!task.trim()) fail('usage: helper code [--model m] [--gh|--grok] "task"')
   if (task.length > 20_000) fail('task is over 20,000 chars; put the details in a file in the repo and point to it')
   const root = git(['rev-parse', '--show-toplevel'], process.cwd())
   guard({ paths: [root], texts: [['task', task]] })
@@ -387,6 +414,9 @@ const code = async argv => {
     for (const k of Object.keys(env)) {
       if (/KEY|TOKEN|SECRET|PASSW|CREDENTIAL/i.test(k) && !(flags.gh && /^(GH_|GITHUB_|COPILOT_GITHUB_)/.test(k))) delete env[k]
     }
+    if (flags.grok) {
+      run = runGrok({ id, root, dir, env, task, model: flags.model, quiet })
+    } else {
     let model = flags.model ?? (flags.gh ? 'auto' : cfg.codeModel)
     if (!flags.gh) {
       model = modelFor(model)
@@ -408,20 +438,21 @@ const code = async argv => {
     if (git(['status', '--porcelain'], root)) say('note: your uncommitted changes are not in the helper copy (it starts from HEAD)')
     say(`running Copilot CLI (${flags.gh ? `GitHub ${model}` : model}) in ${dir}…`)
     run = spawnSync('copilot', args, { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30 * 60 * 1000, maxBuffer: 64 * 1024 * 1024 })
+    run.model = model
+    }
     execFileSync('git', ['add', '-A'], quiet)
     diff = git(['diff', '--cached', '--binary'], dir)
-    run.model = model
   } catch (err) {
     removeRun(dir)
     throw err
   }
   const diffFile = join(RUNS, `${id}.diff`)
   writeFileSync(diffFile, diff ? `${diff}\n` : '')
-  console.log(`## Copilot summary (exit ${run.status ?? run.signal ?? run.error?.message})\n${(run.stdout || '').trim()}`)
+  console.log(`## ${flags.grok ? 'Grok' : 'Copilot'} summary (exit ${run.status ?? run.signal ?? run.error?.message})\n${(run.stdout || '').trim()}`)
   if (run.status !== 0 && run.stderr) console.log(`\n## stderr\n${run.stderr.trim().slice(-3000)}`)
   console.log(`\n## Changes\n${git(['diff', '--cached', '--stat'], dir) || '(none)'}`)
   console.log(`\nDiff: ${diffFile}\nReview it, then apply in your tree with: git apply "${diffFile}"\nClean up with: helper code --clean ${id}`)
-  log({ cmd: 'code', model: run.model, gh: !!flags.gh, id, root, exit: run.status, diffChars: diff.length, task: task.slice(0, 80) })
+  log({ cmd: 'code', model: run.model, gh: !!flags.gh, grok: !!flags.grok, id, root, exit: run.status, diffChars: diff.length, task: task.slice(0, 80) })
 }
 
 const handoff = async argv => {

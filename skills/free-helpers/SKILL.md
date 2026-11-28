@@ -29,6 +29,7 @@ The blocked list is in `~/.claude/helpers/blocklist.txt`.
 | Question / text job | `helper ask [--model smart\|fast\|gemini\|<id>] [--file f]... [--out f] "prompt"` (`-` = stdin) |
 | Bulk | run several `helper ask … --out part-N.md` calls in the background in parallel, then merge |
 | Coding | `helper code [--model <id>] "task"` (in a git repo). It runs Copilot CLI on free models in a copy of HEAD with no git history, and Copilot gets only file tools for that folder (no shell, web or add-ons). It prints a diff file. **Review the diff yourself**, then `git apply <diff>` and run the tests yourself; finish with `helper code --clean <id>` |
+| Grok (xAI, free tier) | `helper code --grok [--model <id>] "task"`. Same throwaway copy, diff review and `--clean`. The user doesn't trust xAI: it refuses to run unless the privacy pins in `~/.grok/config.toml` and `requirements.toml` are set (SETUP.md). Use only for code jobs that hold nothing sensitive |
 | GitHub's own models | `helper code --gh [--model <name>] "task"`. This uses the user's student Copilot AI credits, so use it sparingly and only for jobs worth it |
 | Antigravity / images / huge jobs | `helper handoff [--file f]... [--inline] [--copy] "task"` → tell the user to paste it into Antigravity; later `helper handoff --check <id>`. Listed files are scanned too; `--inline` pastes their contents into the prompt |
 | Models | `helper models` (lists the hub's models), `helper status` |
