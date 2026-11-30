@@ -5,6 +5,7 @@ Load for Critique or Audit mode. Report findings; change code only if the user a
 ## Contents
 - Name a quality bar first
 - Two passes (design review, technical audit)
+- Diff review mode (optional)
 - Heuristic scores (critique) and audit scores (audit)
 - Cognitive load checklist
 - Personas
@@ -34,6 +35,13 @@ Do the design pass before reading any tool output (checker report, linter) so th
 - Theming: hard-coded colours, broken dark mode, tokens bypassed.
 - Performance: layout shift, unoptimised images, animating layout properties.
 - Console errors and warnings.
+
+## Diff review mode (optional)
+
+When reviewing a change rather than a whole screen (from Jakub Krehel's interface-review):
+- Read the removed lines for a lost `aria-label`, lost outline or focus style, or lost `prefers-reduced-motion` handling.
+- Check each new variant for missing states (hover, focus, active, disabled, loading, error).
+- Label each finding Introduced (this change caused it), Regression (it worked before and this change broke it) or Pre-existing (already there).
 
 ## Heuristic scores (critique)
 

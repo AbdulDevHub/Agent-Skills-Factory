@@ -50,6 +50,7 @@ Targets and budget:
 - **Higher-quality runs.** When the user asks for a higher-quality, improved or "best possible" version, first ask for the budget: effort level, time, and how much usage it may spend. Work within it.
 - **Matching a reference.** When the user names a site or image to match, chase it closely. When they say how close you are ("about 60%"), trust their estimate over your own and keep going. The user rarely names one, so suggest a reference site when one clearly fits the brief. When a named reference matters, or one of the user's high-scored sites fits the brief, try to get that site's DESIGN.md for exact tokens (search getdesign.md or styles.refero.design, or ask the user to grab one). Borrow specific traits (spacing rhythm, type scale, radius, one motion idea), never the whole system; check the file against the live site or a screenshot, because extracted files are often wrong; on conflict the user's own DESIGN.md principles win. Skip this for small fixes.
 - **Visual directions (brand pages).** When a brand page's look is open, or the user asks for options, write 2 to 3 clearly different direction prompts, each describing one full-page desktop mock (layout, palette, type, imagery, mood). Package them with `helper handoff` (free-helpers skill) for the user to paste into Gemini or Antigravity, and wait. The image they pick becomes the reference you build to. Skip for product UI and small fixes.
+- **Reference field (brand pages, cold start).** Before designing, list direct competitors, adjacent products, cultural sources and anti-references. Then write a one-line design read (surface, audience, mode) and a direction contract (thesis, first viewport, one risk). Skip when a reference is given (from Tastemaker).
 
 Never create `PRODUCT.md`, `ui-registry.md` or `design-system/MASTER.md`. Project design memory lives only in `context/UI_TOKENS.md` and `context/UI_RULES.md` (section 7).
 
@@ -86,8 +87,10 @@ Do this in your head or in a short plan block, then build. Skip only for a one-p
 - Long URLs, IDs and user text wrap with `overflow-wrap: anywhere`; never `word-break: break-all` on prose.
 
 ### Layout
-- Spacing from a 4/8 scale (4, 8, 12, 16, 24, 32, 48, 64, 96). Tight inside groups (8 to 12), generous between sections (48 to 96), more space above a heading than below it. Equal spacing everywhere means no rhythm.
-- Shadows come from one scale and have an offset and a soft blur; a zero-offset coloured glow is decoration.
+- Spacing from a 4/8 scale (4, 8, 12, 16, 24, 32, 48, 64, 96). The gap between groups is at least 2x the gap within a group; more space above a heading than below it. Equal spacing everywhere means no rhythm. Control clearance and the full spacing and radius rules: `references/build.md`.
+- Section padding follows role: hero and primary proof sections 128 to 192 px vertical, connective sections less. A card's inner padding is never larger than the gap to its neighbours (content cards at least 24 px).
+- Nested radius: outer = inner radius + padding + border width. Nudge icons optically, not by the numbers.
+- Shadows come from one scale and have an offset and a soft blur; a zero-offset coloured glow is decoration. Use layered transparent shadows for depth and borders for structure (dividers, tables, inputs). Image and shadow-ring details: `references/build.md`.
 - Build hierarchy from size, weight and space first, then contrast. Do not box things to group them: cards only when the item is truly distinct and actionable, never cards inside cards.
 - Do not park content beside empty space: no narrow column stranded on one side of a wide screen with nothing opposite, no half-empty rows. Content width and the grid should fit what is there.
 - Flex for one dimension, Grid for two. `gap` instead of margins between siblings. A named z-index scale (dropdown, sticky, backdrop, modal, toast, tooltip), never 999.
@@ -95,13 +98,14 @@ Do this in your head or in a short plan block, then build. Skip only for a one-p
 
 ### Motion
 - Every animation must have a purpose: feedback, a state change, spatial continuity, or drawing the eye to one thing. A reveal must add meaning; content is visible by default and never waits on a class to appear.
-- 150 to 300 ms for UI transitions (instant press feedback may be 100 to 150 ms; one brand-page entrance may run up to 500 ms); exits about 75% of the entrance. Ease-out (for example `cubic-bezier(0.25, 1, 0.5, 1)`); no bounce, no elastic, no linear for UI movement.
+- Gate by frequency first: keyboard-initiated actions and anything used 100+ times a day get no animation; tens of times a day (hover, list navigation) almost none; delight only for rare or first-time moments.
+- 150 to 300 ms for UI transitions (instant press feedback may be 100 to 150 ms; one brand-page entrance may run up to 500 ms); exits about 75% of the entrance. Ease-out for everything on screen, default `cubic-bezier(0.23, 1, 0.32, 1)`; no bounce, no elastic, no linear for UI movement (a subtle spring is allowed only for drag-to-dismiss).
 - Movement and reveals animate `transform` and `opacity` only. Never width, height, top, left or margins. State colour changes (background, border, text colour on hover or focus) may fade; they are not movement.
 - Respect `prefers-reduced-motion`: every animation gets an instant or crossfade alternative.
 - Never block input during an animation. Details: `references/motion.md`.
 
 ### States
-Every interactive element ships with: default, hover, `:focus-visible` (2 to 3 px ring, 3:1 contrast, offset), active/pressed, disabled (reduced emphasis plus the semantic attribute), loading (skeleton for content, spinner only inside the control), empty, error, and success where it applies. Set the right cursor: `pointer` on clickable things, `grab`/`grabbing` on draggable ones, `not-allowed` on disabled, `text` on editable text. Never `outline: none` without a visible replacement.
+Every interactive element ships with: default, hover, `:focus-visible` (2 to 3 px ring, 3:1 contrast, offset), active/pressed, disabled (reduced emphasis plus the semantic attribute), loading (skeleton for content, spinner only inside the control), empty, error, and success where it applies. Set the right cursor: `pointer` on clickable things, `grab`/`grabbing` on draggable ones, `not-allowed` on disabled, `text` on editable text. Never `outline: none` without a visible replacement. Hover styles live inside `@media (hover: hover) and (pointer: fine)`; set `-webkit-tap-highlight-color: transparent` where the control draws its own pressed state.
 
 Theme the browser surfaces you did not draw: text selection (`::selection`), caret (`caret-color`), scrollbars (`scrollbar-color`), link underline offset, and form controls (`accent-color`, `color-scheme`). Left at browser defaults they show the page was assembled, not built.
 
@@ -152,6 +156,7 @@ Also refuse: the warm cream/sand body background by reflex (OKLCH L 0.84 to 0.97
 
 **Brand-page structure** (from taste-skill)
 - Show the real thing: real photographs of the product, people or place, and software's own UI as live HTML doing its actual job (a code-review tool shows a diff with its Accept action), never a generic dashboard mock or drawn stand-in. A real product's icon, never a redrawn look-alike.
+- Show, don't tell (from Tastemaker): before writing a paragraph to explain a benefit, ask if a visual can carry it, with a line of text beside it (not a label under an image, see the next rule). A feature becomes a small mockup of itself, a 3-step flow becomes three visual panels, a "fast" claim becomes a real chart. Sections are mostly something to look at. "Works with X" rows use real logos, never text chips.
 - No caption under an image explaining or labelling it; photo credits go in one footer line.
 - Equal left and right content edges at every width: every block sits on the container or grid lines.
 - One object never carries the page: the hero subject leads at most three sections; other sections get a different kind of visual (use, detail, context, a type moment).
@@ -178,7 +183,8 @@ Never report UI work as done before the check comes back.
    - [ ] No layout shift: images have width/height or `aspect-ratio`, async content has reserved space, press states do not move neighbours.
    - [ ] No horizontal scroll at 390 px; no text overflow; no content hidden behind sticky bars.
    - [ ] All states present (section 4), including empty, loading and error with real copy.
-   - [ ] `prefers-reduced-motion` honoured.
+   - [ ] `prefers-reduced-motion` honoured; no `transition: all`.
+   - [ ] Layout robustness (grid tracks, `100%` not `100vw`, sticky offsets): see `references/build.md` Responsive.
    - [ ] Console clean: no errors or warnings from your change.
    - [ ] Section 5 bans: none present.
 

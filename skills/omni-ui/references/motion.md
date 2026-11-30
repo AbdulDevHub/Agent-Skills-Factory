@@ -19,6 +19,8 @@ Motion is a budget. Spend it where it explains something:
 - **Spatial continuity**: where a panel came from, where an item went, which way navigation moved.
 - **Attention**: one signature moment that draws the eye to the page's single job.
 
+Gate by frequency first (from Emil Kowalski's skills): ask how often users see it. Keyboard-initiated actions and anything used 100+ times a day get no animation. Tens of times a day (hover, list navigation) get almost none. Delight is for rare or first-time moments.
+
 Cut anything that is only decoration. One orchestrated moment lands harder than many scattered effects, and extra animation is itself an AI tell.
 
 Register:
@@ -36,7 +38,8 @@ Before building, write a short motion plan: the one signature moment (if any), w
 | 250 to 300 ms | Larger changes: drawer, dialog, accordion |
 | Up to 500 ms | Brand entrances only, once per page |
 
-- Exits run at about 75% of the entrance duration.
+- Exits run at about 75% of the entrance duration, and leave the way they came in (a toast that entered from the bottom exits to the bottom).
+- Asymmetric: slow where the user decides (hold-to-confirm, about 2 s, linear), snappy where the system responds (about 200 ms, ease-out).
 - Feedback over 500 ms feels laggy. Under about 80 ms feels instant.
 - Stagger list items 30 to 50 ms apart and cap the total (10 items at 50 ms = 500 ms; past that, shorten the step or stagger only the first few). Use a custom property: `animation-delay: calc(var(--i, 0) * 40ms)`.
 - One shared set of duration and easing tokens for the whole UI so everything moves with the same rhythm.
@@ -44,26 +47,28 @@ Before building, write a short motion plan: the one signature moment (if any), w
 ## Easing
 
 ```css
---ease-out: cubic-bezier(0.25, 1, 0.5, 1);     /* default: entrances and most transitions */
+--ease-out: cubic-bezier(0.23, 1, 0.32, 1);       /* default: entrances, exits and most transitions */
 --ease-out-strong: cubic-bezier(0.16, 1, 0.3, 1); /* decisive, for larger moves */
---ease-in: cubic-bezier(0.5, 0, 0.75, 0);      /* exits only */
 ```
 
-No bounce, no elastic overshoot, no `linear` for UI movement (linear is fine for spinners and progress).
+Exits use ease-out too; there is no ease-in token. No ease-in-out for on-screen movement. No bounce, no elastic overshoot, no `linear` for UI movement (linear is fine for spinners, progress and hold-to-confirm). The one exception: a subtle spring is allowed for drag-to-dismiss.
 
 ## Properties
 
 Movement and reveals animate `transform` (translate, scale, rotate) and `opacity` only. They run on the compositor and do not cause layout. State colour fades (background, border, text colour on hover or focus) are fine; they are not movement.
 - Moving or resizing: translate and scale, not top, left, width or height.
 - Expanding to an unknown height (accordions): do not animate `height`. Use a FLIP technique (measure the start and end, then animate a transform) or let the panel open instantly and fade its content in.
+- Never from nothing: enter from `scale(0.95)` (never below 0.9) plus `opacity: 0`, not from `scale(0)`.
+- Never `transition: all`; list the properties. Use transitions, not keyframes, for UI that can fire twice (toasts, toggles, rapid triggers), because a transition retargets mid-flight.
 - Press feedback: `scale(0.97)` on active, back to 1 on release.
 - Fades should go fully to 0 or stay visible; do not leave elements lingering at low opacity.
 - `will-change` only on elements about to animate (on hover or an `.is-animating` class), never page-wide.
 
 ## Patterns
 
-- **Hover**: a colour fade, or `translateY(-1px)`, 150 ms. Never the only way to reveal something.
-- **Menus and popovers**: fade plus a small scale (0.96 → 1) from the trigger's side.
+- **Hover**: a colour fade, or `translateY(-1px)`, 150 ms. Never the only way to reveal something. Put hover styles and motion inside `@media (hover: hover) and (pointer: fine)` so touch taps do not stick. Add `-webkit-tap-highlight-color: transparent` where the control draws its own pressed state.
+- **Menus and popovers**: fade plus a small scale (0.95 → 1), with `transform-origin` at the trigger. Tooltips too; once one tooltip is open, its neighbours open instantly. Modals stay centred.
+- **Crossfades**: if a crossfade reads as two overlapping objects, add `filter: blur(2px)` during it. Keep blur under 20 px (Safari cost).
 - **Dialogs and drawers**: backdrop fades; panel scales in from its trigger or slides from its edge. Move focus inside; return it on close.
 - **Tabs**: slide the indicator with transform; crossfade the content.
 - **Lists**: new items fade and slide in a few pixels; removed items fade out, then the gap closes.
@@ -109,3 +114,4 @@ CSS transitions and `@keyframes` cover most UI. For sequences, layout animation 
 - Feels responsive: nothing makes the user wait.
 - Reduced motion on: everything still works and nothing jumps.
 - Each animation can be explained in one sentence of purpose.
+- Slow-motion check before sign-off: play the motion at 2 to 5 times its duration, or step through it frame by frame, and look for jumps, wrong origins and overlapping objects.

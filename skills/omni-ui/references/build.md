@@ -16,6 +16,7 @@ Load for Build and Polish modes, after SKILL.md sections 2 and 3. Everything her
 Open with the most characteristic thing in the subject's world, in whatever form fits: a headline, a photograph, a live demo, an interactive moment. Choose it on purpose. Before building, describe the page in one sentence the way a competitor would describe theirs; if that sentence fits the typical landing page in the category, start over.
 
 - One dominant idea per viewport; long scroll with deliberate pacing is fine.
+- The hero has one job (from Tastemaker): one promise, one short explanation, one primary action (at most one secondary), one product-relevant visual. No workflow rails, metric sidebars, floating badges or proof stamps above the fold.
 - Image-led subjects (food, travel, hotels, fashion, photography, physical products) need real imagery. Zero images on such a brief is a bug, and a coloured block where a photo belongs is worse than an honest stock photo. Search for the subject's physical object ("hand-cut pasta on a scratched wooden table"), not the category ("Italian food"). Only reference image URLs you have confirmed load.
 - Alt text is part of the voice: describe what is in the picture, specifically.
 - Typography carries personality. Write three concrete voice words for the brand (physical-object words, not "modern" or "clean"), then pick fonts for those words. If the pick matches your first reflex, look again.
@@ -102,6 +103,7 @@ Extension popups and mod panes are product register with a small, fixed width: d
 - Images: `srcset`/`sizes`, modern formats, `loading="lazy"` below the fold, explicit dimensions.
 - Fonts: `font-display: swap`, preload only the one or two critical files.
 - Touch: primary actions within thumb reach on phones; no hover-only interactions; `touch-action: manipulation` on tappable controls.
+- Robustness (from Jakub Krehel's better-layout): `minmax(0, 1fr)` grid tracks and `min-width: 0` on flex children holding long text or tables; `width: 100%`, never `100vw`; `scroll-padding-block-start` equal to the sticky header height; `overscroll-behavior: contain` on scrollable dialogs and drawers; logical properties (`margin-inline`, `padding-block`) for anything that mirrors; text containers use `min-height` and `max-width`, not fixed sizes.
 
 ## Polish pass
 
@@ -113,4 +115,11 @@ Run on existing UI, in this order, fixing as you go:
 5. **States**: walk every control through hover, focus, active, disabled, loading, error.
 6. **Copy**: verbs on buttons, specific errors, useful empty states.
 7. **Bans**: run SKILL.md section 5 over the result.
-8. **Details**: optical alignment of icons, consistent radius and shadow scale, no stray borders.
+8. **Details**: optical alignment of icons, consistent radius and shadow scale, no stray borders. Specifics below.
+
+Details (from Jakub Krehel's better-ui and better-layout):
+- **Concentric radius**: outer radius = inner radius + padding + border width. Past 24 px padding, or with asymmetric padding, treat the layers as separate surfaces with their own radii.
+- **Optical alignment**: nudge by eye. Give a button about 2 px less padding on the icon side; shift a play triangle toward its point.
+- **Shadows for depth, borders for structure**: replace depth-only borders with a layered transparent `box-shadow`. Keep borders on dividers, tables and inputs. Keep `border: 1px solid transparent` under a shadow ring so forced-colors mode still shows an edge.
+- **Content images**: `outline: 1px solid oklch(0 0 0 / .1); outline-offset: -1px` (dark: `oklch(1 0 0 / .1)`), never tinted. Skip logos and illustrations.
+- **Control clearance**: 12 px between bordered or filled controls, 24 px between glyphs of borderless text or icon controls. Every control needs a visible shape, underline or toolbar zone.
