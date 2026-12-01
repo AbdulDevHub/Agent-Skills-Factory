@@ -1,12 +1,13 @@
 // Hands jobs to free models through the FreeLLMAPI hub, behind a privacy guard. Data lives in ~/.claude/helpers.
 //   helper ask [--model smart|fast|gemini|<id>] [--file f]... [--system s] [--out f] [--strict] "prompt"   ("-" reads stdin)
 //     a pinned model that is rate-limited or failing falls back to "auto" unless --strict
-//   helper code [--model <id>] [--gh|--grok|--codex] "task"  Copilot CLI (or Grok Build / Codex CLI) edits a history-free copy of HEAD (file tools only), prints a diff
+//   helper code [--model <id>] [--gh|--grok|--codex] "task"  a coding agent edits a history-free copy of HEAD, prints a diff
+//     untrusted (free hub models via Copilot, --grok): file tools only; trusted (--codex, --gh): web, skills, MCPs, commands
 //   helper code --list | --clean <id>
 //   helper handoff [--file f]... [--inline] [--copy] "task"   prompt file for the user to paste into Antigravity
 //   helper handoff --check <id>
 //   helper models [--check [--force] [--quiet]]               list hub models / weekly new-model watch
-//   helper guard <path|->...                                  dry-run the privacy guard
+//   helper guard [--trusted] <path|->...                      dry-run the privacy guard (untrusted tier unless --trusted)
 //   helper setkey [key]                                       save the hub's unified key (default: from clipboard)
 //   helper status
 // A lone "--" ends the flags, so a prompt may start with "--".
@@ -79,12 +80,19 @@ const norm = p => resolve(fixPath(p)).replace(/\\/g, '/').toLowerCase()
 const globRe = g => g.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '[^/]*')
 
 // Missing blocklist = guard refuses everything (fails closed).
-const loadBlocklist = () => {
+// Lines after "[untrusted-only]" apply only to untrusted helpers; trusted helpers (Codex, Gemini CLI, Copilot --gh)
+// get the entries before it (secrets, keys, the user's email) and the .no-free-helpers marker.
+const loadBlocklist = trusted => {
   if (!existsSync(BLOCKLIST)) return null
   const rules = { paths: [], names: [], allow: [], texts: [] }
+  let untrustedOnly = false
   for (const raw of readFileSync(BLOCKLIST, 'utf8').split(/\r?\n/)) {
     const line = raw.trim()
     if (!line || line.startsWith('#')) continue
+    if (/^\[untrusted-only\]$/i.test(line)) { untrustedOnly = true; continue }
+    if (/^\[all\]$/i.test(line)) { untrustedOnly = false; continue }
+    if (/^\[.*\]$/.test(line)) throw new Error(`unknown blocklist section ${line}`)
+    if (trusted && untrustedOnly) continue
     if (line.startsWith('text:')) rules.texts.push(line.slice(5).trim().toLowerCase())
     else if (line.startsWith('!')) rules.allow.push(new RegExp(`^${globRe(line.slice(1).toLowerCase())}$`))
     else if (line.includes('/')) rules.paths.push([line, new RegExp(`^${globRe(norm(line))}(/|$)`)])
@@ -92,7 +100,7 @@ const loadBlocklist = () => {
   }
   return rules
 }
-const RULES = loadBlocklist()
+const TIERS = { untrusted: loadBlocklist(false), trusted: loadBlocklist(true) }
 
 // Names only: never echo the matched secret.
 const SECRETS = [
@@ -115,7 +123,7 @@ const SECRETS = [
 // Windows aliases that open a file under another spelling: trailing dot/space, streams (a:b), 8.3 names (PROGRA~1).
 const oddSegment = s => /[. ]$/.test(s) || /~\d/.test(s) || s.includes(':')
 
-const pathProblem = p => {
+const pathProblem = (p, RULES) => {
   const variants = [norm(p)]
   try {
     variants.push(realpathSync.native(resolve(fixPath(p))).replace(/\\/g, '/').toLowerCase())
@@ -138,7 +146,7 @@ const pathProblem = p => {
   }
   return null
 }
-const textProblem = text => {
+const textProblem = (text, RULES) => {
   for (const [name, re] of SECRETS) if (re.test(text)) return `looks like it contains a ${name}`
   const lower = text.toLowerCase()
   for (const t of RULES.texts) if (lower.includes(t)) return `contains blocked text "${t}"`
@@ -146,15 +154,17 @@ const textProblem = text => {
 }
 
 // Throws one error listing every problem, so Claude can fix them all at once.
-const guard = ({ paths = [], texts = [] }) => {
+// tier: 'untrusted' (default, full list) or 'trusted' (secrets only).
+const guard = ({ paths = [], texts = [], tier = 'untrusted' }) => {
+  const RULES = TIERS[tier]
   if (!RULES) throw new Error(`Blocked: ${BLOCKLIST} is missing, so the privacy guard refuses everything`)
   const problems = []
   for (const p of paths) {
-    const why = pathProblem(p)
+    const why = pathProblem(p, RULES)
     if (why) problems.push(`${p}: ${why}`)
   }
   for (const [label, text] of texts) {
-    const why = textProblem(text)
+    const why = textProblem(text, RULES)
     if (why) problems.push(`${label}: ${why}`)
   }
   if (problems.length) throw new Error(`Blocked by the privacy guard:\n  - ${problems.slice(0, 20).join('\n  - ')}${problems.length > 20 ? `\n  - …and ${problems.length - 20} more` : ''}`)
@@ -358,23 +368,24 @@ const runGrok = ({ id, root, dir, env, task, model }) => {
   return run
 }
 
-// Codex CLI (OpenAI, ChatGPT free tier). Codex works through a shell, so unlike Copilot/Grok it can't be limited to file tools:
-// - the workspace-write sandbox limits writes to the copy and blocks network for its commands;
-// - --ignore-user-config / --ignore-rules / --ephemeral: no personal config, no saved sessions;
-// - a sealed, empty HOME so it can't pick up ~/.claude or ~/.agents skills (CODEX_HOME stays real for the login);
-// - only basic env vars reach its shell (shell_environment_policy.inherit=core).
-// Its shell can still READ files outside the copy, so the guard on the repo is the main privacy layer.
+// Codex CLI (OpenAI, ChatGPT free tier). TRUSTED tier: the user trusts OpenAI, so Codex gets the tools that make it strong:
+// - its real HOME and ~/.codex config: skills from ~/.agents/skills, the context7 and Playwright MCPs, memories on;
+// - web search and network for its commands; saved sessions on;
+// - the workspace-write sandbox still limits WRITES to the throwaway copy (Claude reviews the diff, since Codex is weaker than Opus);
+// - secret env vars are stripped by code() before this runs, and the trusted guard still refuses secrets in the repo.
 const runCodex = ({ id, root, dir, env, task, model }) => {
   const codexHome = process.env.CODEX_HOME || join(HOME, '.codex')
   if (!existsSync(join(codexHome, 'auth.json'))) throw new Error('Codex is not logged in: the user runs `codex login` once (ChatGPT account)')
-  const isoHome = join(process.env.LOCALAPPDATA || tmpdir(), 'codex-iso-home')
-  mkdirSync(isoHome, { recursive: true })
-  Object.assign(env, { HOME: isoHome, USERPROFILE: isoHome, CODEX_HOME: codexHome })
+  // Windows: without windows.sandbox Codex quietly drops to read-only, and its restricted-token sandbox can't launch
+  // Store app aliases (WindowsApps\pwsh.exe → "CreateProcessAsUserW failed: 5"), so hide them; it then uses Windows PowerShell.
+  if (process.platform === 'win32') {
+    const pathKey = Object.keys(env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH'
+    env[pathKey] = (env[pathKey] ?? '').split(';').filter(p => !/\\WindowsApps\\?$/i.test(p)).join(';')
+  }
   const last = join(RUNS, `${id}.codex-last.md`)
-  const prompt = `${task}\n\nRules: work only on files in this folder. Do not read files outside it, do not use the network, and do not commit. When done, reply with a short summary of what you changed and anything left undone.`
-  const args = ['exec', '--sandbox', 'workspace-write', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check',
-    '--color', 'never', '-C', dir, '-o', last,
-    '-c', 'sandbox_workspace_write.network_access=false', '-c', 'shell_environment_policy.inherit="core"', '-c', 'web_search="disabled"']
+  const prompt = `${task}\n\nRules: make your changes in this folder (it is a throwaway copy; your diff is reviewed and applied by another agent). You may use the web, your skills and MCP tools, and run commands such as tests. Do not commit. When done, reply with a short summary of what you changed, what you checked, and anything left undone.`
+  const args = ['exec', '--sandbox', 'workspace-write', '--skip-git-repo-check', '--color', 'never', '-C', dir, '-o', last,
+    '-c', 'sandbox_workspace_write.network_access=true', '-c', 'web_search="live"', '-c', 'windows.sandbox="unelevated"']
   if (model) args.push('-m', model)
   args.push('-')
   writeJson(join(RUNS, `${id}.json`), { id, root, dir, model: model ?? 'codex-default', codex: true, task, startedMs: Date.now() })
@@ -414,7 +425,10 @@ const code = async argv => {
   if (!task.trim()) fail('usage: helper code [--model m] [--gh|--grok|--codex] "task"')
   if (task.length > 20_000) fail('task is over 20,000 chars; put the details in a file in the repo and point to it')
   const root = git(['rev-parse', '--show-toplevel'], process.cwd())
-  guard({ paths: [root], texts: [['task', task]] })
+  // Trusted helpers (OpenAI's Codex, GitHub-hosted models) only have secrets blocked; untrusted ones get the full list.
+  const tier = flags.codex || flags.gh ? 'trusted' : 'untrusted'
+  if ([flags.codex, flags.gh, flags.grok].filter(Boolean).length > 1) fail('pick one of --codex, --gh, --grok')
+  guard({ paths: [root], texts: [['task', task]], tier })
 
   // A plain copy of HEAD with a fresh git repo: no history, remotes or .git/config for the helper to read.
   const id = `c-${stamp()}-${randomBytes(2).toString('hex')}`
@@ -443,7 +457,7 @@ const code = async argv => {
       if (!t.slice(0, 8000).includes('\0')) texts.push([f, t])
     }
     if (tooBig.length) throw new Error(`files too big to scan: ${tooBig.slice(0, 5).join(', ')}`)
-    guard({ paths: files.map(f => join(root, f)), texts })
+    guard({ paths: files.map(f => join(root, f)), texts, tier })
 
     const quiet = { cwd: dir, stdio: 'ignore' }
     execFileSync('git', ['init', '-q'], quiet)
@@ -470,12 +484,34 @@ const code = async argv => {
         COPILOT_PROVIDER_MAX_OUTPUT_TOKENS: String(cfg.maxOutputTokens),
       })
     }
-    // No shell and no web: Copilot's file tools are limited to this folder, so it cannot read the rest of the disk.
-    const prompt = `${task}\n\nRules: you can only read and edit files in this folder; there is no shell. Do not try to run tests or commands. When done, reply with a short summary of what you changed and anything left undone.`
-    const args = ['-p', prompt, '--silent', '--allow-all-tools', '--deny-tool', 'shell', '--deny-tool', 'url',
-      '--disallow-temp-dir', '--disable-builtin-mcps', ...copilotMcpNames().flatMap(n => ['--disable-mcp-server', n]),
-      '--no-auto-update', '--disable-client-telemetry', '--secret-env-vars', 'COPILOT_PROVIDER_API_KEY']
-    if (flags.gh) args.push('--model', model)
+    let prompt
+    let args
+    if (flags.gh) {
+      // TRUSTED (GitHub-hosted models): shell, web, memory, skills (~/.agents/skills) and the context7 + Playwright MCPs.
+      // The GitHub and Chrome DevTools MCPs stay off: they reach the user's GitHub account and a real browser.
+      // Copilot's own sandbox isn't used (on Windows its default policy still lets commands write the whole profile),
+      // so the run spends credits only when the user approves it, as before.
+      prompt = `${task}\n\nRules: make your changes in this folder (it is a throwaway copy; your diff is reviewed and applied by another agent). You may use the web, your skills and MCP tools, and run commands such as tests, but do not change files outside this folder. Do not commit. When done, reply with a short summary of what you changed, what you checked, and anything left undone.`
+      const keep = new Set(['microsoft/playwright-mcp', 'io.github.upstash/context7', 'playwright', 'context7'])
+      args = ['-p', prompt, '--silent', '--allow-all-tools', '--allow-all-urls', '--enable-memory', '--no-ask-user',
+        '--disable-builtin-mcps', ...copilotMcpNames().filter(n => !keep.has(n)).flatMap(n => ['--disable-mcp-server', n]),
+        '--no-auto-update', '--disable-client-telemetry', '--model', model]
+    } else {
+      // UNTRUSTED (free hub models). No shell and no web: Copilot's file tools are limited to this folder, so it cannot read the rest of the disk.
+      prompt = `${task}\n\nRules: you can only read and edit files in this folder; there is no shell. Do not try to run tests or commands. When done, reply with a short summary of what you changed and anything left undone.`
+      args = ['-p', prompt, '--silent', '--allow-all-tools', '--deny-tool', 'shell', '--deny-tool', 'url',
+        '--disallow-temp-dir', '--disable-builtin-mcps', ...copilotMcpNames().flatMap(n => ['--disable-mcp-server', n]),
+        '--no-auto-update', '--disable-client-telemetry', '--secret-env-vars', 'COPILOT_PROVIDER_API_KEY', '--no-custom-instructions']
+      // Sealed, empty HOME and COPILOT_HOME (BYOK needs no GitHub login): otherwise Copilot loads ~/.agents/skills,
+      // ~/.copilot/instructions, plugins and hooks into the free model's context.
+      const isoHome = join(process.env.LOCALAPPDATA || tmpdir(), 'copilot-iso-home')
+      mkdirSync(join(isoHome, '.copilot'), { recursive: true })
+      Object.assign(env, { HOME: isoHome, USERPROFILE: isoHome, COPILOT_HOME: join(isoHome, '.copilot') })
+    }
+    if (process.env.HELPER_DRY_RUN) {
+      console.log(JSON.stringify({ tier, args: args.map(a => (a === prompt ? '<prompt>' : a)) }, null, 1))
+      throw new Error('dry run: Copilot was not started')
+    }
     writeJson(join(RUNS, `${id}.json`), { id, root, dir, model, gh: !!flags.gh, task, startedMs: Date.now() })
     if (git(['status', '--porcelain'], root)) say('note: your uncommitted changes are not in the helper copy (it starts from HEAD)')
     say(`running Copilot CLI (${flags.gh ? `GitHub ${model}` : model}) in ${dir}…`)
@@ -508,10 +544,10 @@ const handoff = async argv => {
   }
   const task = promptFrom(rest)
   if (!task.trim()) fail('usage: helper handoff [--file f]... [--inline] [--copy] "task"')
-  guard({ paths: [process.cwd(), ...flags.file] })
+  guard({ paths: [process.cwd(), ...flags.file], tier: 'trusted' }) // Antigravity = Google, trusted
   // Always scan the files: Antigravity reads them even when they are only listed.
   const files = readFiles(flags.file)
-  guard({ texts: [['task', task], ...files] })
+  guard({ texts: [['task', task], ...files], tier: 'trusted' })
   const id = `h-${stamp()}-${randomBytes(2).toString('hex')}`
   const file = join(dir, `${id}.md`)
   const answer = join(dir, `${id}.answer.md`).replace(/\\/g, '/')
@@ -623,7 +659,7 @@ const status = async () => {
   const week = lines.map(l => readJsonLine(l)).filter(e => e && Date.now() - Date.parse(e.ts) < WEEK_MS)
   console.log(`Hub: ${base ?? 'not running'}${existsSync(cfg.hubApp) ? '' : ' (app not installed)'}`)
   console.log(`Key: ${anyKey() ? 'set' : 'missing (helper setkey)'}`)
-  console.log(`Guard: ${RULES ? 'on' : `MISSING ${BLOCKLIST}`}`)
+  console.log(`Guard: ${TIERS.untrusted ? 'on (trusted and untrusted tiers)' : `MISSING ${BLOCKLIST}`}`)
   console.log(`Aliases: ${Object.entries(cfg.aliases).map(([k, v]) => `${k}=${v}`).join(', ')}`)
   console.log(`Calls this week: ${week.length} (${['ask', 'code', 'handoff'].map(c => `${c} ${week.filter(e => e.cmd === c).length}`).join(', ')})`)
 }
@@ -637,10 +673,11 @@ const readJsonLine = line => {
 
 const guardCmd = async argv => {
   const texts = argv.includes('-') ? [['stdin', readFileSync(0, 'utf8')]] : []
-  const paths = argv.filter(a => a !== '-')
+  const tier = argv.includes('--trusted') ? 'trusted' : 'untrusted'
+  const paths = argv.filter(a => a !== '-' && a !== '--trusted')
   const fileTexts = paths.filter(p => existsSync(p) && statSync(p).isFile()).map(p => [p, readFileSync(p, 'utf8')])
-  guard({ paths, texts: [...texts, ...fileTexts] })
-  console.log('OK: nothing blocked')
+  guard({ paths, texts: [...texts, ...fileTexts], tier })
+  console.log(`OK: nothing blocked (${tier} tier)`)
 }
 
 const COMMANDS = { ask, code, handoff, models, setkey, status, guard: guardCmd }

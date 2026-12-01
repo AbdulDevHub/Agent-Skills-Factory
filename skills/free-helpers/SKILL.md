@@ -1,6 +1,6 @@
 ---
 name: free-helpers
-description: Hand jobs to free models (Gemini, OpenRouter :free, Groq, Cerebras, NVIDIA, Mistral via the local FreeLLMAPI hub; Copilot CLI or Codex CLI for coding in a throwaway copy; a paste-it-yourself Antigravity handoff). Use when a job is very bulky or needs many parallel subagents, when Claude usage is near its cap, when another model is clearly better at the task (e.g. SVG/animation, image generation), for a second opinion on a plan or diff, when the user says "ask Gemini", "use the free models/helpers", or for Antigravity/Copilot/Codex/FreeLLMAPI/Ollama setup questions.
+description: Hand jobs to free models (Gemini, OpenRouter :free, Groq, Cerebras, NVIDIA, Mistral via the local FreeLLMAPI hub; Codex CLI (trusted, full tools) or Copilot CLI for coding in a throwaway copy; a paste-it-yourself Antigravity handoff). Use when a job is very bulky or needs many parallel subagents, when Claude usage is near its cap, when another model is clearly better at the task (e.g. SVG/animation, image generation), for a second opinion on a plan or diff, when the user says "ask Gemini", "use the free models/helpers", or for Antigravity/Copilot/Codex/FreeLLMAPI/Ollama setup questions.
 ---
 
 # Free helpers
@@ -14,14 +14,21 @@ Claude stays the planner and the reviewer. Helpers are free and weaker, so use t
 
 Whenever a helper was used, the reply says so in one line: what went to which model (the helper prints `answered by …`).
 
-## Never send (the guard enforces most of this; don't try to get around it)
-- Secrets and keys, `.env` files, credentials.
-- Personal info: resume, about-me, notes, `~/OneDrive`, `~/Documents`, and the user's email address. The guard can't recognise email or calendar content, so never paste it in.
-- Graded course work: any folder named like `csc367` or `CSC373-a1`. CSC367 work on the lab machine stays with Claude.
-- Employer or work code. Any folder with a `.no-free-helpers` file is blocked; offer to add one to work repos.
+## Trust tiers (the user's decision, 2026-12-01)
+The user trusts OpenAI, Google and GitHub-hosted models like Claude, and does not trust xAI or the free hub models.
 
-If the guard blocks a call, don't strip the content out to sneak it through. Do the job with Claude instead.
-The blocked list is in `~/.claude/helpers/blocklist.txt`.
+| | Trusted: `--codex`, `--gh`, `handoff` (Antigravity) | Untrusted: `ask` (hub), `code` (Copilot on hub models), `--grok` |
+|---|---|---|
+| Guard blocks | secrets only: keys, `.env`, credential folders, the user's email, `.no-free-helpers` folders | everything: secrets, plus course work and personal files (resume, about-me, notes, `~/OneDrive`, `~/Documents`) |
+| Tools | web, commands, skills (`~/.agents/skills`), context7 + Playwright MCPs, memory | file tools in the copy only; sealed empty HOME (no skills, instructions or MCPs) |
+| Edits | only inside the throwaway copy (Codex's sandbox enforces it) | only inside the throwaway copy |
+
+- **Why the copy, even for trusted helpers:** they are weaker than Opus, so Claude reviews every diff before it reaches the real folder.
+- **Why secrets stay blocked for everyone:** a leaked key can't be taken back, whoever holds it.
+- **Never for any helper:** the GitHub MCP, Chrome DevTools or Claude in Chrome. They act as the user on real accounts.
+
+If the guard blocks a call, don't strip the content out to sneak it through. Use a trusted helper or do the job with Claude.
+The list is `~/.claude/helpers/blocklist.txt`: entries after `[untrusted-only]` apply to untrusted helpers only.
 
 ## Commands (`helper` is on PATH in Bash and PowerShell)
 | Job | Command |
@@ -30,11 +37,11 @@ The blocked list is in `~/.claude/helpers/blocklist.txt`.
 | Bulk | run several `helper ask … --out part-N.md` calls in the background in parallel, then merge |
 | Coding | `helper code [--model <id>] "task"` (in a git repo). It runs Copilot CLI on free models in a copy of HEAD with no git history, and Copilot gets only file tools for that folder (no shell, web or add-ons). It prints a diff file. **Review the diff yourself**, then `git apply <diff>` and run the tests yourself; finish with `helper code --clean <id>` |
 | Grok (xAI, free tier) | `helper code --grok [--model <id>] "task"`. Same throwaway copy, diff review and `--clean`. The user doesn't trust xAI: it refuses to run unless the privacy pins in `~/.grok/config.toml` and `requirements.toml` are set (SETUP.md). Use only for code jobs that hold nothing sensitive |
-| Codex (OpenAI, ChatGPT free tier) | `helper code --codex [--model <id>] "task"`. Same throwaway copy, diff review and `--clean`. Uses OpenAI's own models, usually stronger than the hub's free ones, but the free tier has tight limits. Codex works through a shell: the sandbox blocks network and writes outside the copy, but it can still read other files, so use it only for code jobs that hold nothing sensitive |
-| GitHub's own models | `helper code --gh [--model <name>] "task"`. This uses the user's student Copilot AI credits, so use it sparingly and only for jobs worth it |
+| Codex (OpenAI, trusted) | `helper code --codex [--model <id>] "task"`. Same throwaway copy, diff review and `--clean`. The strongest helper: OpenAI's model with web, commands (tests), the user's skills, context7, Playwright and memory. The ChatGPT free tier has tight limits (reportedly about 30 min of work), so save it for real coding jobs |
+| GitHub's own models (trusted) | `helper code --gh [--model <name>] "task"`. Same tools as Codex. It spends the user's student Copilot AI credits, so ask before each run. Its shell is not sandboxed; the prompt tells it to stay in the copy |
 | Antigravity / images / huge jobs | `helper handoff [--file f]... [--inline] [--copy] "task"` → tell the user to paste it into Antigravity; later `helper handoff --check <id>`. Listed files are scanned too; `--inline` pastes their contents into the prompt |
 | Models | `helper models` (lists the hub's models), `helper status` |
-| Privacy dry run | `helper guard <path>…` or `… \| helper guard -` |
+| Privacy dry run | `helper guard [--trusted] <path>…` or `… \| helper guard [--trusted] -` |
 
 Aliases live in `~/.claude/helpers/config.json` under `aliases`; the current models and their speeds are in `MODELS.md`.
 - `fast` = Qwen on Groq, for bulk work.
@@ -50,6 +57,7 @@ A pinned model that is busy falls back to `auto` (the reply's `answered by` line
 
 ## Rules
 - **Never call `agy` yourself** (not even `agy -p` or `agy models`). Google's FAQ says wrapping it in another agent can get the account suspended. Antigravity is used only through `helper handoff`, which the user runs.
+- **No Gemini CLI:** Google ended its free "Login with Google" tier on 2026-06-18 (moved to Antigravity), and its terms ban using that login from third-party tools. Google stays paste-only.
 - **Paid OpenRouter:** the user has a funded key, but it is never stored. When a paid model is clearly worth it, ask first with a cost estimate.
 - **Ollama** is off on this laptop; only the small `nomic-embed-text` embedding model is OK. Turn on bigger local models once the user has the MacBook.
 - **New models:** a weekly check (SessionStart hook, `helper models --check`) adds "Research new model …" items to the Upgrades inbox. When applying one:

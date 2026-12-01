@@ -25,7 +25,8 @@
   - Set `COPILOT_PROVIDER_BASE_URL=<hub>/v1`, `COPILOT_PROVIDER_API_KEY=<unified key>` and `COPILOT_MODEL=<id>`.
   - Optionally set `COPILOT_PROVIDER_MAX_PROMPT_TOKENS` and `COPILOT_PROVIDER_MAX_OUTPUT_TOKENS`.
   - Full reference: `copilot help providers`.
-- **How `helper code` runs it:** `copilot -p "<task>" --silent --allow-all-tools --deny-tool shell --deny-tool url --disallow-temp-dir --disable-builtin-mcps --disable-mcp-server <each>`.
+- **How `helper code` runs it (free hub models, untrusted):** `copilot -p "<task>" --silent --allow-all-tools --deny-tool shell --deny-tool url --disallow-temp-dir --disable-builtin-mcps --disable-mcp-server <each> --no-custom-instructions`, with HOME, USERPROFILE and COPILOT_HOME set to an empty `%LOCALAPPDATA%\copilot-iso-home`. Otherwise Copilot loads `~/.agents/skills`, `~/.copilot/instructions`, plugins and hooks. BYOK works without a GitHub login there. Tested 2026-12-01: only Copilot's two built-in skills are visible.
+- **`--gh` (GitHub-hosted models, trusted):** `--allow-all-tools --allow-all-urls --enable-memory --no-ask-user`, built-in MCPs off, and every server in `~/.copilot/mcp-config.json` disabled except context7 and Playwright. It has the real HOME, so it gets skills. No sandbox: Copilot's Windows sandbox policy still allows writes across the profile. Preview the flags with `HELPER_DRY_RUN=1 helper code --gh "x"`.
   - Denies always win over allows. With no shell, the file tools are limited to the working folder.
   - Why no `--sandbox`: Copilot's sandbox still lets shell commands read outside the project copy.
   - Permission rules: `copilot help permissions`. Sandboxing: `copilot help sandbox`.
@@ -83,9 +84,13 @@ Added 2026-11-27. The user doesn't trust xAI, so the CLI runs only through `help
 - Check: `grok inspect` lists the loaded configs. Recheck the pins after any manual `grok update`.
 - Optional backstop: firewall-block `storage.googleapis.com` for grok.exe.
 
-## Codex CLI (OpenAI), free tier
-- Installed 2026-11-30: `npm i -g @openai/codex` (0.172.0). Login once: `codex login` (ChatGPT account; free tier limits change, check OpenAI's pricing page).
-- **Privacy:** in ChatGPT settings → Data controls, turn off "Improve the model for everyone" so Codex runs are not used for training.
-- **How the helper runs it:** `codex exec` in the history-free copy with `--sandbox workspace-write` (network off, writes limited to the copy), `--ephemeral` (no saved sessions), `--ignore-user-config --ignore-rules`, `shell_environment_policy.inherit="core"` (no secrets in its shell), web search off, and a sealed HOME at `%LOCALAPPDATA%codex-iso-home` (CODEX_HOME stays `~/.codex` for the login).
-- **Limit:** Codex has no file-tools-only mode; its shell can read files outside the copy. The guard scan of the repo is the main layer, so keep it to non-sensitive code jobs.
-- **Interactive use:** plain `codex` in a terminal works as a normal coding agent; it is separate from the helper.
+## Codex CLI (OpenAI), trusted tier
+- Installed 2026-11-30: `npm i -g @openai/codex` (0.172.0). Logged in with ChatGPT (`codex login status`). Free plan: limits aren't published (reportedly about 30 min of work); check `/status` or chatgpt.com/codex/settings/usage.
+- **Privacy:** in ChatGPT settings → Data controls, turn off "Improve the model for everyone" (it covers Codex on personal plans).
+- **`~/.codex/config.toml`:** `[features] memories = true`, `[mcp_servers.context7]` (url, no key: anonymous rate limit), `[mcp_servers.playwright]` (global `@playwright/mcp` cli.js), `[windows] sandbox = "unelevated"`. Skills load from `~/.agents/skills` on their own.
+- **How the helper runs it:** `codex exec --sandbox workspace-write` in the history-free copy, with network on, `web_search="live"` and `windows.sandbox="unelevated"`, and with its real HOME, so skills, MCPs, memory and sessions all work. Secret-looking env vars are stripped first.
+- **Windows gotchas (tested 2026-12-01):**
+  - Without `windows.sandbox`, workspace-write quietly drops to read-only ("command blocked by policy", "workspace is read-only").
+  - The sandbox can't launch Store app aliases ("CreateProcessAsUserW failed: 5" on `WindowsApps\pwsh.exe`). The helper removes `WindowsApps` from Codex's PATH, so it uses Windows PowerShell 5.
+  - Verified: commands run, files are created in the copy, and a write to `%USERPROFILE%` is denied.
+- **Interactive use:** plain `codex` in a terminal works as a normal coding agent with the same config.
