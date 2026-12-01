@@ -21,11 +21,12 @@ The user trusts OpenAI, Google and GitHub-hosted models like Claude, and does no
 |---|---|---|
 | Guard blocks | secrets only: keys, `.env`, credential folders, the user's email, `.no-free-helpers` folders | everything: secrets, plus course work and personal files (resume, about-me, notes, `~/OneDrive`, `~/Documents`) |
 | Tools | web, commands, skills (`~/.agents/skills`), context7 + Playwright MCPs, memory | file tools in the copy only; sealed empty HOME (no skills, instructions or MCPs) |
-| Edits | only inside the throwaway copy (Codex's sandbox enforces it) | only inside the throwaway copy |
+| Edits | Codex: only inside the copy (its sandbox enforces it). `--gh`: asked to stay in the copy, not enforced | only inside the throwaway copy |
+| Reads | the whole profile, by shell (and Playwright, through `file://`) | the copy only |
 
 - **Why the copy, even for trusted helpers:** they are weaker than Opus, so Claude reviews every diff before it reaches the real folder.
-- **Why secrets stay blocked for everyone:** a leaked key can't be taken back, whoever holds it.
-- **Never for any helper:** the GitHub MCP, Chrome DevTools or Claude in Chrome. They act as the user on real accounts.
+- **Why secrets are still blocked for trusted helpers:** a leaked key can't be taken back.
+- **Never for any helper:** the GitHub MCP, Chrome DevTools or Claude in Chrome, because they act as the user on real accounts. Playwright always runs `--isolated`, with no saved logins.
 
 If the guard blocks a call, don't strip the content out to sneak it through. Use a trusted helper or do the job with Claude.
 The list is `~/.claude/helpers/blocklist.txt`: entries after `[untrusted-only]` apply to untrusted helpers only.

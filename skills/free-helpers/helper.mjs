@@ -80,9 +80,18 @@ const norm = p => resolve(fixPath(p)).replace(/\\/g, '/').toLowerCase()
 const globRe = g => g.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '[^/]*')
 
 // Missing blocklist = guard refuses everything (fails closed).
-// Lines after "[untrusted-only]" apply only to untrusted helpers; trusted helpers (Codex, Gemini CLI, Copilot --gh)
+// Lines after "[untrusted-only]" apply only to untrusted helpers; trusted helpers (Codex, Copilot --gh, Antigravity handoff)
 // get the entries before it (secrets, keys, the user's email) and the .no-free-helpers marker.
+// An unknown [section] also fails closed (the guard refuses everything) instead of crashing every command.
 const loadBlocklist = trusted => {
+  try {
+    return parseBlocklist(trusted)
+  } catch (err) {
+    say(`privacy guard off: ${err.message}; every helper call will be refused`)
+    return null
+  }
+}
+const parseBlocklist = trusted => {
   if (!existsSync(BLOCKLIST)) return null
   const rules = { paths: [], names: [], allow: [], texts: [] }
   let untrustedOnly = false
@@ -324,7 +333,15 @@ const SCAN_LIMIT = 5_000_000
 // Copilot's own add-on servers (browser, GitHub) would give it a way around the folder limit.
 const copilotMcpNames = () => {
   const home = process.env.COPILOT_HOME || join(HOME, '.copilot')
-  const j = readJson(join(home, 'mcp-config.json'), {})
+  const file = join(home, 'mcp-config.json')
+  if (!existsSync(file)) return []
+  // Fail rather than run with servers we couldn't see (they would stay enabled).
+  let j
+  try {
+    j = JSON.parse(readFileSync(file, 'utf8'))
+  } catch (err) {
+    throw new Error(`can't read ${file} (${err.message}), so Copilot's MCP servers can't be switched off`)
+  }
   return Object.keys(j.mcpServers ?? j)
 }
 const removeRun = dir => rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
@@ -379,8 +396,9 @@ const runCodex = ({ id, root, dir, env, task, model }) => {
   // Windows: without windows.sandbox Codex quietly drops to read-only, and its restricted-token sandbox can't launch
   // Store app aliases (WindowsApps\pwsh.exe → "CreateProcessAsUserW failed: 5"), so hide them; it then uses Windows PowerShell.
   if (process.platform === 'win32') {
-    const pathKey = Object.keys(env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH'
-    env[pathKey] = (env[pathKey] ?? '').split(';').filter(p => !/\\WindowsApps\\?$/i.test(p)).join(';')
+    for (const k of Object.keys(env).filter(k => /^path$/i.test(k))) {
+      env[k] = env[k].split(';').filter(p => !/[\\/]WindowsApps[\\/]?\s*$/i.test(p.trim())).join(';')
+    }
   }
   const last = join(RUNS, `${id}.codex-last.md`)
   const prompt = `${task}\n\nRules: make your changes in this folder (it is a throwaway copy; your diff is reviewed and applied by another agent). You may use the web, your skills and MCP tools, and run commands such as tests. Do not commit. When done, reply with a short summary of what you changed, what you checked, and anything left undone.`
@@ -391,7 +409,10 @@ const runCodex = ({ id, root, dir, env, task, model }) => {
   writeJson(join(RUNS, `${id}.json`), { id, root, dir, model: model ?? 'codex-default', codex: true, task, startedMs: Date.now() })
   if (git(['status', '--porcelain'], root)) say('note: your uncommitted changes are not in the helper copy (it starts from HEAD)')
   say(`running Codex CLI (${model ?? 'default model'}) in ${dir}…`)
-  const run = spawnSync('codex', args, { cwd: dir, env, input: prompt, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32', timeout: 30 * 60 * 1000, maxBuffer: 64 * 1024 * 1024 })
+  // codex is a .cmd shim on Windows, so it needs shell:true; Node doesn't quote args then, so quote any with spaces or quotes.
+  const winQuote = a => (/[\s"&|<>^]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)
+  const shellArgs = process.platform === 'win32' ? args.map(winQuote) : args
+  const run = spawnSync('codex', shellArgs, { cwd: dir, env, input: prompt, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32', timeout: 30 * 60 * 1000, maxBuffer: 64 * 1024 * 1024 })
   if (existsSync(last)) { run.stdout = readFileSync(last, 'utf8'); rmSync(last, { force: true }) }
   run.model = `codex:${model ?? 'default'}`
   return run
@@ -428,6 +449,7 @@ const code = async argv => {
   // Trusted helpers (OpenAI's Codex, GitHub-hosted models) only have secrets blocked; untrusted ones get the full list.
   const tier = flags.codex || flags.gh ? 'trusted' : 'untrusted'
   if ([flags.codex, flags.gh, flags.grok].filter(Boolean).length > 1) fail('pick one of --codex, --gh, --grok')
+  if (flags.model !== undefined && !/^[\w.:/-]+$/.test(String(flags.model))) fail(`invalid --model "${flags.model}"`)
   guard({ paths: [root], texts: [['task', task]], tier })
 
   // A plain copy of HEAD with a fresh git repo: no history, remotes or .git/config for the helper to read.
@@ -492,9 +514,12 @@ const code = async argv => {
       // Copilot's own sandbox isn't used (on Windows its default policy still lets commands write the whole profile),
       // so the run spends credits only when the user approves it, as before.
       prompt = `${task}\n\nRules: make your changes in this folder (it is a throwaway copy; your diff is reviewed and applied by another agent). You may use the web, your skills and MCP tools, and run commands such as tests, but do not change files outside this folder. Do not commit. When done, reply with a short summary of what you changed, what you checked, and anything left undone.`
-      const keep = new Set(['microsoft/playwright-mcp', 'io.github.upstash/context7', 'playwright', 'context7'])
+      // Only context7 is kept from the user's config; Playwright is added fresh with --isolated (no saved logins or cookies).
+      const keep = new Set(['io.github.upstash/context7', 'context7'])
+      const isolatedPlaywright = JSON.stringify({ mcpServers: { 'helper-playwright': { type: 'local', command: 'npx', args: ['@playwright/mcp@latest', '--isolated'], tools: ['*'] } } })
       args = ['-p', prompt, '--silent', '--allow-all-tools', '--allow-all-urls', '--enable-memory', '--no-ask-user',
         '--disable-builtin-mcps', ...copilotMcpNames().filter(n => !keep.has(n)).flatMap(n => ['--disable-mcp-server', n]),
+        '--additional-mcp-config', isolatedPlaywright,
         '--no-auto-update', '--disable-client-telemetry', '--model', model]
     } else {
       // UNTRUSTED (free hub models). No shell and no web: Copilot's file tools are limited to this folder, so it cannot read the rest of the disk.
