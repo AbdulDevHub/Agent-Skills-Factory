@@ -1,7 +1,7 @@
 // Hands jobs to free models through the FreeLLMAPI hub, behind a privacy guard. Data lives in ~/.claude/helpers.
 //   helper ask [--model smart|fast|gemini|<id>] [--file f]... [--system s] [--out f] [--strict] "prompt"   ("-" reads stdin)
 //     a pinned model that is rate-limited or failing falls back to "auto" unless --strict
-//   helper code [--model <id>] [--gh|--grok] "task"  Copilot CLI (or Grok Build with --grok) edits a history-free copy of HEAD (file tools only), prints a diff
+//   helper code [--model <id>] [--gh|--grok|--codex] "task"  Copilot CLI (or Grok Build / Codex CLI) edits a history-free copy of HEAD (file tools only), prints a diff
 //   helper code --list | --clean <id>
 //   helper handoff [--file f]... [--inline] [--copy] "task"   prompt file for the user to paste into Antigravity
 //   helper handoff --check <id>
@@ -358,6 +358,34 @@ const runGrok = ({ id, root, dir, env, task, model }) => {
   return run
 }
 
+// Codex CLI (OpenAI, ChatGPT free tier). Codex works through a shell, so unlike Copilot/Grok it can't be limited to file tools:
+// - the workspace-write sandbox limits writes to the copy and blocks network for its commands;
+// - --ignore-user-config / --ignore-rules / --ephemeral: no personal config, no saved sessions;
+// - a sealed, empty HOME so it can't pick up ~/.claude or ~/.agents skills (CODEX_HOME stays real for the login);
+// - only basic env vars reach its shell (shell_environment_policy.inherit=core).
+// Its shell can still READ files outside the copy, so the guard on the repo is the main privacy layer.
+const runCodex = ({ id, root, dir, env, task, model }) => {
+  const codexHome = process.env.CODEX_HOME || join(HOME, '.codex')
+  if (!existsSync(join(codexHome, 'auth.json'))) throw new Error('Codex is not logged in: the user runs `codex login` once (ChatGPT account)')
+  const isoHome = join(process.env.LOCALAPPDATA || tmpdir(), 'codex-iso-home')
+  mkdirSync(isoHome, { recursive: true })
+  Object.assign(env, { HOME: isoHome, USERPROFILE: isoHome, CODEX_HOME: codexHome })
+  const last = join(RUNS, `${id}.codex-last.md`)
+  const prompt = `${task}\n\nRules: work only on files in this folder. Do not read files outside it, do not use the network, and do not commit. When done, reply with a short summary of what you changed and anything left undone.`
+  const args = ['exec', '--sandbox', 'workspace-write', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check',
+    '--color', 'never', '-C', dir, '-o', last,
+    '-c', 'sandbox_workspace_write.network_access=false', '-c', 'shell_environment_policy.inherit="core"', '-c', 'web_search="disabled"']
+  if (model) args.push('-m', model)
+  args.push('-')
+  writeJson(join(RUNS, `${id}.json`), { id, root, dir, model: model ?? 'codex-default', codex: true, task, startedMs: Date.now() })
+  if (git(['status', '--porcelain'], root)) say('note: your uncommitted changes are not in the helper copy (it starts from HEAD)')
+  say(`running Codex CLI (${model ?? 'default model'}) in ${dir}…`)
+  const run = spawnSync('codex', args, { cwd: dir, env, input: prompt, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32', timeout: 30 * 60 * 1000, maxBuffer: 64 * 1024 * 1024 })
+  if (existsSync(last)) { run.stdout = readFileSync(last, 'utf8'); rmSync(last, { force: true }) }
+  run.model = `codex:${model ?? 'default'}`
+  return run
+}
+
 const code = async argv => {
   const { flags, rest } = parse(argv, ['model', 'clean'])
   if (flags.list) {
@@ -383,7 +411,7 @@ const code = async argv => {
     return
   }
   const task = promptFrom(rest)
-  if (!task.trim()) fail('usage: helper code [--model m] [--gh|--grok] "task"')
+  if (!task.trim()) fail('usage: helper code [--model m] [--gh|--grok|--codex] "task"')
   if (task.length > 20_000) fail('task is over 20,000 chars; put the details in a file in the repo and point to it')
   const root = git(['rev-parse', '--show-toplevel'], process.cwd())
   guard({ paths: [root], texts: [['task', task]] })
@@ -426,7 +454,9 @@ const code = async argv => {
     for (const k of Object.keys(env)) {
       if (/KEY|TOKEN|SECRET|PASSW|CREDENTIAL/i.test(k) && !(flags.gh && /^(GH_|GITHUB_|COPILOT_GITHUB_)/.test(k))) delete env[k]
     }
-    if (flags.grok) {
+    if (flags.codex) {
+      run = runCodex({ id, root, dir, env, task, model: flags.model })
+    } else if (flags.grok) {
       run = runGrok({ id, root, dir, env, task, model: flags.model, quiet })
     } else {
     let model = flags.model ?? (flags.gh ? 'auto' : cfg.codeModel)
@@ -460,11 +490,11 @@ const code = async argv => {
   }
   const diffFile = join(RUNS, `${id}.diff`)
   writeFileSync(diffFile, diff ? `${diff}\n` : '')
-  console.log(`## ${flags.grok ? 'Grok' : 'Copilot'} summary (exit ${run.status ?? run.signal ?? run.error?.message})\n${(run.stdout || '').trim()}`)
+  console.log(`## ${flags.codex ? 'Codex' : flags.grok ? 'Grok' : 'Copilot'} summary (exit ${run.status ?? run.signal ?? run.error?.message})\n${(run.stdout || '').trim()}`)
   if (run.status !== 0 && run.stderr) console.log(`\n## stderr\n${run.stderr.trim().slice(-3000)}`)
   console.log(`\n## Changes\n${git(['diff', '--cached', '--stat'], dir) || '(none)'}`)
   console.log(`\nDiff: ${diffFile}\nReview it, then apply in your tree with: git apply "${diffFile}"\nClean up with: helper code --clean ${id}`)
-  log({ cmd: 'code', model: run.model, gh: !!flags.gh, grok: !!flags.grok, id, root, exit: run.status, diffChars: diff.length, task: task.slice(0, 80) })
+  log({ cmd: 'code', model: run.model, gh: !!flags.gh, grok: !!flags.grok, codex: !!flags.codex, id, root, exit: run.status, diffChars: diff.length, task: task.slice(0, 80) })
 }
 
 const handoff = async argv => {

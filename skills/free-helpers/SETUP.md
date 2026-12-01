@@ -82,3 +82,10 @@ Added 2026-11-27. The user doesn't trust xAI, so the CLI runs only through `help
 - One-time: `/privacy opt-out` inside grok; on grok.com, Settings > Data, turn off "Improve the model".
 - Check: `grok inspect` lists the loaded configs. Recheck the pins after any manual `grok update`.
 - Optional backstop: firewall-block `storage.googleapis.com` for grok.exe.
+
+## Codex CLI (OpenAI), free tier
+- Installed 2026-11-30: `npm i -g @openai/codex` (0.172.0). Login once: `codex login` (ChatGPT account; free tier limits change, check OpenAI's pricing page).
+- **Privacy:** in ChatGPT settings → Data controls, turn off "Improve the model for everyone" so Codex runs are not used for training.
+- **How the helper runs it:** `codex exec` in the history-free copy with `--sandbox workspace-write` (network off, writes limited to the copy), `--ephemeral` (no saved sessions), `--ignore-user-config --ignore-rules`, `shell_environment_policy.inherit="core"` (no secrets in its shell), web search off, and a sealed HOME at `%LOCALAPPDATA%codex-iso-home` (CODEX_HOME stays `~/.codex` for the login).
+- **Limit:** Codex has no file-tools-only mode; its shell can read files outside the copy. The guard scan of the repo is the main layer, so keep it to non-sensitive code jobs.
+- **Interactive use:** plain `codex` in a terminal works as a normal coding agent; it is separate from the helper.

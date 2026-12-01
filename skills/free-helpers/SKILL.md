@@ -1,6 +1,6 @@
 ---
 name: free-helpers
-description: Hand jobs to free models (Gemini, OpenRouter :free, Groq, Cerebras, NVIDIA, Mistral via the local FreeLLMAPI hub; Copilot CLI for coding in a throwaway copy; a paste-it-yourself Antigravity handoff). Use when a job is very bulky or needs many parallel subagents, when Claude usage is near its cap, when another model is clearly better at the task (e.g. SVG/animation, image generation), for a second opinion on a plan or diff, when the user says "ask Gemini", "use the free models/helpers", or for Antigravity/Copilot/FreeLLMAPI/Ollama setup questions.
+description: Hand jobs to free models (Gemini, OpenRouter :free, Groq, Cerebras, NVIDIA, Mistral via the local FreeLLMAPI hub; Copilot CLI or Codex CLI for coding in a throwaway copy; a paste-it-yourself Antigravity handoff). Use when a job is very bulky or needs many parallel subagents, when Claude usage is near its cap, when another model is clearly better at the task (e.g. SVG/animation, image generation), for a second opinion on a plan or diff, when the user says "ask Gemini", "use the free models/helpers", or for Antigravity/Copilot/Codex/FreeLLMAPI/Ollama setup questions.
 ---
 
 # Free helpers
@@ -30,6 +30,7 @@ The blocked list is in `~/.claude/helpers/blocklist.txt`.
 | Bulk | run several `helper ask … --out part-N.md` calls in the background in parallel, then merge |
 | Coding | `helper code [--model <id>] "task"` (in a git repo). It runs Copilot CLI on free models in a copy of HEAD with no git history, and Copilot gets only file tools for that folder (no shell, web or add-ons). It prints a diff file. **Review the diff yourself**, then `git apply <diff>` and run the tests yourself; finish with `helper code --clean <id>` |
 | Grok (xAI, free tier) | `helper code --grok [--model <id>] "task"`. Same throwaway copy, diff review and `--clean`. The user doesn't trust xAI: it refuses to run unless the privacy pins in `~/.grok/config.toml` and `requirements.toml` are set (SETUP.md). Use only for code jobs that hold nothing sensitive |
+| Codex (OpenAI, ChatGPT free tier) | `helper code --codex [--model <id>] "task"`. Same throwaway copy, diff review and `--clean`. Uses OpenAI's own models, usually stronger than the hub's free ones, but the free tier has tight limits. Codex works through a shell: the sandbox blocks network and writes outside the copy, but it can still read other files, so use it only for code jobs that hold nothing sensitive |
 | GitHub's own models | `helper code --gh [--model <name>] "task"`. This uses the user's student Copilot AI credits, so use it sparingly and only for jobs worth it |
 | Antigravity / images / huge jobs | `helper handoff [--file f]... [--inline] [--copy] "task"` → tell the user to paste it into Antigravity; later `helper handoff --check <id>`. Listed files are scanned too; `--inline` pastes their contents into the prompt |
 | Models | `helper models` (lists the hub's models), `helper status` |
