@@ -1,15 +1,21 @@
-# Agent Skills Factory: Open-Source SKILL.md Skills for Claude Code, Codex & Cursor
+# 🏭 Agent Skills Factory: Open-Source SKILL.md Skills for Claude Code, Codex & Cursor
 
-![Agent Skills Factory banner: robots assembling agent skill blocks on a production line](./Screenshot.jpg)
+<img src="Screenshot.jpg" alt="Agent Skills Factory banner: robots assembling agent skill blocks on a production line" width="100%">
 
-[![skills CLI](https://img.shields.io/badge/npx%20skills-add-black)](#install)
-[![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin%20marketplace-d97757)](#install)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/AbdulDevHub/Agent-Skills-Factory?style=social)](https://github.com/AbdulDevHub/Agent-Skills-Factory/stargazers)
+[![Install: npx skills add](https://img.shields.io/badge/install-npx%20skills%20add-black?style=for-the-badge)](#-installation)
+[![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757?style=for-the-badge)](#-installation)
+[![GitHub Stars](https://img.shields.io/github/stars/AbdulDevHub/Agent-Skills-Factory?style=for-the-badge)](https://github.com/AbdulDevHub/Agent-Skills-Factory/stargazers)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
+
+---
+
+## 🧭 Project Overview
 
 Reusable [Agent Skills](https://agentskills.io) (`SKILL.md` folders) that make AI coding agents better at everyday developer work: writing `AGENTS.md` context files, gitmoji + conventional commits, humanizing AI-written prose, web SEO, markdownlint cleanup and more. They work with Claude Code, OpenAI Codex, Cursor, GitHub Copilot, Gemini CLI and any other agent that reads the open `SKILL.md` format.
 
-## Install
+---
+
+## 📦 Installation
 
 Any agent, through the [skills CLI](https://github.com/vercel-labs/skills) (pick the ones you want):
 
@@ -36,7 +42,9 @@ On Claude Code older than 2.1.275, add the marketplace first:
 /plugin install agent-skills-factory@agent-skills-factory
 ```
 
-## Skills
+---
+
+## 🧰 Skills
 
 | Skill | What it does |
 | --- | --- |
@@ -52,7 +60,9 @@ On Claude Code older than 2.1.275, add the marketplace first:
 | [`free-helpers`](./skills/free-helpers/SKILL.md) | Offloads bulky or parallel jobs to free models (Gemini, OpenRouter, Groq, Cerebras via a local hub, Copilot CLI) when Claude usage is tight. |
 | [`upgrade`](./skills/upgrade/SKILL.md) | Self-improvement loop for a Claude Code setup: reviews a conversation for things worth saving and applies queued upgrades. |
 
-## Keeping third-party skills in sync without losing edits
+---
+
+## 🔄 Keeping Third-Party Skills in Sync
 
 This repo is also my live `~/.agents` folder, so it manages skills I didn't write. The interesting part is the tooling around that:
 
@@ -74,11 +84,15 @@ powershell -ExecutionPolicy Bypass -File ~/.agents/scripts/update-skills.ps1
 
 The former `archive/` folder (an August 2026 snapshot of every skill) lives in git history: `git checkout 84d2200 -- archive`.
 
-## Contributing
+---
+
+## 🤝 Contributing
 
 Issues and PRs are welcome, especially bug reports from running a skill in an agent other than Claude Code. Each skill is a folder at `skills/<name>/SKILL.md` with YAML frontmatter (`name`, `description`); quote any description that contains a colon.
 
-## License
+---
+
+## 📄 License
 
 My skills and scripts are [MIT](./LICENSE). Skills adapted from other projects keep their original licenses (see the source links above).
 
