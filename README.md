@@ -1,11 +1,11 @@
 # 🏭 Agent Skills Factory: Open-Source SKILL.md Skills for Claude Code, Codex & Cursor
 
-<img src="Screenshot.jpg" alt="Agent Skills Factory banner: robots assembling agent skill blocks on a production line" width="100%">
+<img src=".github/readme-header.webp" alt="Agent Skills Factory banner: robots assembling agent skill blocks on a production line" width="100%">
 
-[![Install: npx skills add](https://img.shields.io/badge/install-npx%20skills%20add-black?style=for-the-badge)](#-installation)
-[![Claude Code Plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757?style=for-the-badge)](#-installation)
-[![GitHub Stars](https://img.shields.io/github/stars/AbdulDevHub/Agent-Skills-Factory?style=for-the-badge)](https://github.com/AbdulDevHub/Agent-Skills-Factory/stargazers)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
+[<picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/install-npx%20skills%20add.svg?variant=secondary&amp;split=true&amp;mode=dark&amp;logo=ri:LuTerminal"><img src="https://shieldcn.dev/badge/install-npx%20skills%20add.svg?variant=secondary&amp;split=true&amp;mode=light&amp;logo=ri:LuTerminal" alt="Install: npx skills add"></picture>](#-installation)
+[<picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Claude%20Code-plugin.svg?variant=secondary&amp;split=true&amp;mode=dark&amp;logo=claude"><img src="https://shieldcn.dev/badge/Claude%20Code-plugin.svg?variant=secondary&amp;split=true&amp;mode=light&amp;logo=claude" alt="Claude Code Plugin"></picture>](#-installation)
+[<picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/AbdulDevHub/Agent-Skills-Factory/stars.svg?variant=secondary&amp;split=true&amp;mode=dark&amp;logo=ri:LuStar"><img src="https://shieldcn.dev/github/AbdulDevHub/Agent-Skills-Factory/stars.svg?variant=secondary&amp;split=true&amp;mode=light&amp;logo=ri:LuStar" alt="GitHub Stars"></picture>](https://github.com/AbdulDevHub/Agent-Skills-Factory/stargazers)
+[<picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/license-MIT.svg?variant=secondary&amp;split=true&amp;mode=dark&amp;logo=ri:LuScale"><img src="https://shieldcn.dev/badge/license-MIT.svg?variant=secondary&amp;split=true&amp;mode=light&amp;logo=ri:LuScale" alt="License: MIT"></picture>](LICENSE)
 
 ---
 
