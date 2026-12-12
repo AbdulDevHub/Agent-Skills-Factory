@@ -8,13 +8,15 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, lstatSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { basename, join, relative, resolve, sep } from 'node:path'
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 
 const DAY = 86_400_000
 export const MAX_PROMPTS = 2
 export const SMALL_IDLE_MS = 7 * DAY
 const DROP_MS = 30 * DAY
+// Windows deletes for good what does not fit the Recycle Bin, so a big chat is never listed.
+export const MAX_BYTES = 100 * 1024 * 1024
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 // Commands that only run the app itself; any other command counts as a prompt.
@@ -23,6 +25,8 @@ const HOUSEKEEPING = new Set(
 )
 const EDITS = /^(Edit|Write|MultiEdit|NotebookEdit)$|__(publish|edit_version|create_from_type)/
 const SHELLS = /^(Bash|PowerShell)$/
+// What Claude Code itself writes into a user message. Anything else starting with < was typed or pasted.
+const SYSTEM = /^(<(local-command-[\w-]+|command-[\w-]+|system-reminder|task-notification|bash-stdout|bash-stderr)\b|\[Request interrupted)/
 
 export const defaults = () => ({ claude: join(homedir(), '.claude'), temp: join(tmpdir(), 'claude'), now: Date.now() })
 
@@ -75,7 +79,7 @@ const promptsIn = content => {
   const blocks = Array.isArray(content) ? content : []
   const isTyped = command
     ? !HOUSEKEEPING.has(command)
-    : (text && (!text.startsWith('<') || text.startsWith('<bash-input')) && !text.startsWith('[Request interrupted')) ||
+    : (text && !SYSTEM.test(text)) ||
       blocks.some(b => b?.type === 'image' || b?.type === 'document')
   const answers = blocks.filter(
     b => b?.type === 'tool_result' && /the user said:|questions have been answered|user has answered/i.test(textOf(b.content)),
@@ -234,6 +238,7 @@ export const find = async (env = defaults(), alive = isAlive) => {
       const side = join(claude, 'projects', folder, id)
       if (existsSync(join(side, 'custom-title.json')) || (await didSubagentsEdit(side))) continue
       const bytes = placesOf(id, folder, env).reduce((sum, path) => sum + sizeOf(path), 0)
+      if (bytes > MAX_BYTES) continue
       chats.push({ id, kind, folder, project: c.project, title: c.title, date: new Date(mtimeMs).toISOString().slice(0, 10), mtimeMs, kb: Math.ceil(bytes / 1024), prompts: c.prompts, commands: c.commands, asked: c.asked, answer: c.answer })
     } catch {
       unreadable++
@@ -245,13 +250,14 @@ export const find = async (env = defaults(), alive = isAlive) => {
 
 // ---------------------------------------------------------------- DELETING
 
-// Reads [{ id, paths }] from stdin and bins each path in order; a failure stops that chat only,
+// Reads { chats: [{ id, paths }] } from stdin and bins each path in order; a failure stops that chat only,
 // before its transcript, so the same delete can be run again.
 const BIN = `
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName Microsoft.VisualBasic
-foreach ($chat in @([Console]::In.ReadToEnd() | ConvertFrom-Json)) {
+$in = [Console]::In.ReadToEnd() | ConvertFrom-Json
+foreach ($chat in $in.chats) {
   try {
     foreach ($path in $chat.paths) {
       if ([IO.Directory]::Exists($path)) {
@@ -265,7 +271,7 @@ foreach ($chat in @([Console]::In.ReadToEnd() | ConvertFrom-Json)) {
 
 export const recycle = list => {
   // ASCII only, so no code page can change a path on the way in.
-  const input = JSON.stringify(list).replace(/[\u0080-￿]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+  const input = JSON.stringify({ chats: list }).replace(/[\u0080-￿]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
   const ran = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(BIN, 'utf16le').toString('base64')], {
     input,
     encoding: 'utf8',
@@ -275,9 +281,9 @@ export const recycle = list => {
   return ran.error ? ran.error.message : ran.stderr.trim()
 }
 
-const isInside = (root, path) => {
+export const isInside = (root, path) => {
   const rel = relative(resolve(root), resolve(path))
-  return rel !== '' && !rel.startsWith('..') && !rel.includes(`..${sep}`) && resolve(root, rel) === resolve(path)
+  return rel !== '' && !isAbsolute(rel) && rel.split(sep)[0] !== '..'
 }
 
 export const remove = async (ids, env = defaults(), { alive = isAlive, bin = recycle } = {}) => {
@@ -304,8 +310,6 @@ export const remove = async (ids, env = defaults(), { alive = isAlive, bin = rec
 export const keep = (ids, { claude } = defaults()) => {
   const bad = ids.filter(id => !ID.test(id))
   if (bad.length) throw new Error(`not a chat id: ${bad.join(', ')}`)
-  const inbox = readInbox(claude)
-  if (!inbox) throw new Error('there is no Upgrades inbox yet')
   const found = {}
   for (const p of ls(join(claude, 'projects')).filter(e => e.isDirectory())) {
     for (const id of ids) {
@@ -313,6 +317,9 @@ export const keep = (ids, { claude } = defaults()) => {
       if (stat) found[id] = stat.mtimeMs
     }
   }
+  // Read last, so a write by the Toolbox mod a moment ago is not lost.
+  const inbox = readInbox(claude)
+  if (!inbox) throw new Error('there is no Upgrades inbox yet')
   inbox.keptChats = { ...inbox.keptChats, ...found }
   // Same as inbox.mjs: the Toolbox mod never reads half a file.
   const file = join(claude, 'toolbox', 'upgrades.json')

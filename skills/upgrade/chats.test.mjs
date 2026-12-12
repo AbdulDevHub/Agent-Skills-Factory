@@ -1,11 +1,11 @@
 // node --test chats.test.mjs   (made-up home folder; the Recycle Bin is faked)
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, ftruncateSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
 
-import { find, keep, openChats, placesOf, remove, scratchName } from './chats.mjs'
+import { MAX_BYTES, find, isInside, keep, openChats, placesOf, recycle, remove, scratchName } from './chats.mjs'
 
 const DAY = 86_400_000
 const NOW = Date.parse('2026-12-12T12:00:00Z')
@@ -173,6 +173,46 @@ test('what could not be deleted is reported', async () => {
   chat(1, [clear])
   const result = await remove([id(1)], env, { bin: () => 'in use' })
   assert.deepEqual([result.deleted, result.left.length, result.problem], [[], 1, 'in use'])
+})
+
+test('pasted markup is a prompt, the app\'s own tags are not', async () => {
+  chat(1, [user('<div>fix this</div>')])
+  chat(2, [user('<a/>'), user('<b/>'), user('<c/>')])
+  chat(3, [clear, user('<local-command-stdout></local-command-stdout>'), user('<system-reminder>x</system-reminder>')])
+  assert.deepEqual(await listed(), { 1: 'small', 3: 'empty' })
+})
+
+test('a chat too big for the Recycle Bin is not listed', async () => {
+  chat(1, [clear])
+  const big = join(env.temp, 's', scratchName(id(1)), 'big.bin')
+  write(big)
+  const fd = openSync(big, 'r+')
+  ftruncateSync(fd, MAX_BYTES + 1)
+  closeSync(fd)
+  assert.deepEqual(await listed(), {})
+})
+
+test('a path on another drive or above the folder is outside', () => {
+  assert.equal(isInside('C:\\a', 'C:\\a\\b'), true)
+  for (const path of ['C:\\a', 'C:\\ab', 'C:\\', 'D:\\a\\b', 'C:\\a\\..\\b']) assert.equal(isInside('C:\\a', path), false)
+})
+
+// Uses the real Recycle Bin with one tiny file, so it only runs when asked: BIN_TEST=1.
+test('one locked chat does not stop the others', { skip: !process.env.BIN_TEST }, async () => {
+  const { spawn } = await import('node:child_process')
+  const [locked, free] = ['locked.txt', 'frée.txt'].map(name => join(root, name))
+  write(locked)
+  write(free)
+  const holder = spawn('powershell', ['-NoProfile', '-Command', `$f=[IO.File]::Open('${locked}','Open','Read','None'); 'held'; Start-Sleep 60`])
+  try {
+    await new Promise(done => holder.stdout.once('data', done))
+    const problem = recycle([{ id: 'one', paths: [locked] }, { id: 'two', paths: [free] }])
+    assert.match(problem, /^one: /)
+    assert.deepEqual([existsSync(locked), existsSync(free)], [true, false])
+  } finally {
+    holder.kill()
+    await new Promise(done => holder.once('exit', done))
+  }
 })
 
 test('the scratch folder rule', () => {
