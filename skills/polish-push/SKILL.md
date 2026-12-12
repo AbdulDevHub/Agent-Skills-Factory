@@ -19,6 +19,7 @@ Runs fine on Sonnet at medium effort.
 2. **Verify.** Run the `Verify-full:` command from AGENTS.md if it has one, else `Verify:`. Skip when it is `none`. Stop on failure and show the output.
 3. **SEO (web projects only).** Run the `web-seo-optimization` checklist as an audit and fix what is missing.
 4. **README.**
+   - Follow the user's README standard in `~/.claude/reference/readme-standard.md` (look, section names and order, contents bar, exceptions). Fix what drifted.
    - Title in Title Case.
    - The description matches the current features.
    - The tech stack mentions Claude Code.
