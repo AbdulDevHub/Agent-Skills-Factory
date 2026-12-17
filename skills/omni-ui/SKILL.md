@@ -203,6 +203,7 @@ Update existing entries rather than appending duplicates. If `context/` does not
 - UI kits, animated components and animation libraries: `~/.claude/reference/libraries.md` (Fancy / animated components, Animation).
 - Real-site references: the Inspo MCP (832 production sites with desktop and mobile captures, palettes, fonts and component crops; `recommend(brief)` returns a moodboard). Parked in the Toolbox; ask the user to switch it on when a brand page or redesign needs references.
 - Ready-made scroll, hover and ambient effects: cinematic-site-components (listed in `libraries.md`); use one effect as the signature, not five.
+- Built visuals (shader backgrounds, 3D objects, code-made images): `~/.claude/reference/visual-craft.md` covers picking the engine, craft words and a searchable list of 1,000 shaders. Section 5's limit on shader effects and 3D scenes still applies.
 - Charts and data visualisation: the `dataviz` skill.
 - Reference sites (free): oklch.com (OKLCH picker with gamut check), Radix Colors (12-step accessible scales with dark pairs), Realtime Colors (preview a palette and font pair on a live mock), Typewolf (fonts real sites use, Google Fonts pairings), Fontshare (free display fonts). Visual galleries are in `~/.claude/reference/tools.md`.
 - Matching a reference site: `npx designlang <url>` extracts its tokens (colours, type, spacing, motion) as a starting point; `npx designlang slop <url>` scores how generic a page looks. Untested here; needs Node 20+ and a one-time Chromium download.

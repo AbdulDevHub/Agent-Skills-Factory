@@ -65,7 +65,7 @@ Use the corrected meanings from then on. Done when the user confirms or corrects
 
 Pair the suggestion with an outside check, such as a test, a metric or real data, that would prove it worked. The user can take it, change it or drop it. If they say "think bigger" or "be ambitious", or the idea clearly deserves more, open [references/ambition.md](references/ambition.md) and run the full pass. Done when the user has reacted to the suggestion.
 
-**Step 4. Approaches.** Offer 2 or 3 concrete ways to build it, each with its main trade-off, and recommend one with the reason. Skip this when only one sensible approach exists, and say why. Done when the user picks one.
+**Step 4. Approaches.** Offer 2 or 3 concrete ways to build it, each with its main trade-off, and recommend one with the reason. Skip this when only one sensible approach exists, and say why. For visual work (3D, animated backgrounds, film shots, hero images), name the tool that makes the visuals in each approach, using `~/.claude/reference/visual-craft.md`; when no tool clearly wins, offer that guide's bake-off (one quick test image from each) so the user can pick by eye. Done when the user picks one.
 
 **Step 5. Grill the decisions.** Walk the decision tree, highest impact first: the decision that affects the most later work comes first. Ask only about decisions that change what gets built. Leave details that can be settled while coding. For each one:
 
