@@ -8,7 +8,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 const FILE = join(homedir(), '.claude', 'toolbox', 'upgrades.json')
-const KINDS = ['rule', 'memory', 'permission', 'hook', 'skill', 'skill-tweak', 'agent', 'mod', 'escalate']
+const KINDS = ['rule', 'memory', 'permission', 'hook', 'skill', 'skill-tweak', 'agent', 'mod', 'boost', 'escalate']
 
 const load = () =>
   existsSync(FILE)
