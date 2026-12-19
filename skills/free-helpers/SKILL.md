@@ -16,7 +16,7 @@ Whenever a helper was used, the reply says so in one line: which one, and what i
 | Outside ideas for a big plan | ChatGPT, Grok | `helper ask --codex "…"`, `helper ask --grok "…"` |
 | Review of a big plan | fresh Claude first, then ChatGPT or Grok | `helper ask --codex --file PLAN.md "…"` |
 | Extra check on risky work (data loss, money, logins, graded) | `reviewer-agent` on Opus first, then Grok (takes about 4 minutes); never Antigravity, and never ChatGPT on its free model | `helper ask --grok --file <diff> "…"` |
-| Small coding job | ChatGPT, Antigravity | `helper code --codex "…"`, `helper code --agy "…"` |
+| Small coding job | ChatGPT | `helper code --codex "…"` |
 | Bulk text (summarise, classify, convert) | free hub models | several `helper ask --model fast … --out part-N.md` in parallel, then merge |
 
 - **At most two outside helpers per job.**
