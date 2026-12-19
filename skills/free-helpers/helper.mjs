@@ -3,6 +3,7 @@
 //     a pinned model that is rate-limited or failing falls back to "auto" unless --strict
 //   helper ask --agy|--codex|--grok [--file f]... "prompt"     the same, answered by a trusted helper (Antigravity, ChatGPT, Grok)
 //   helper image --out <folder> [--name n] [--count 1-4] [--ref picture]... "prompt"   Nano Banana pictures through Antigravity
+//     follows ~/.claude/helpers/picture-rules.mjs when there is one; --print only checks the prompt and prints it with the rules, to paste by hand
 //   helper code [--model <id>] [--gh|--grok|--codex|--agy] "task"  a coding agent edits a history-free copy of HEAD, prints a diff
 //     untrusted (free hub models via Copilot) and --grok: file tools only; --codex, --gh: web, skills, MCPs, commands; --agy: web, files
 //   helper code --list | --clean <id>
@@ -20,6 +21,7 @@ import {
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import {
   agyArgs, agyRunsToday, allowances, askCodex, askGrok, cleanEnv, copyImages, drop, findImages, grokEnv, grokExe, isPicture, runAgy, scratch,
 } from './vendors.mjs'
@@ -336,19 +338,30 @@ const askVendor = ({ vendor, flags, prompt, text }) => {
   say(`answered by ${run.servedBy}${flags.out ? ` → ${flags.out}` : ''}`)
 }
 
+// The owner's own limits on what a picture may show: { RULES, HINT, problems(text) }. A rules file that is there but broken
+// stops the command, so a picture is never made without its limits.
+const pictureRules = async () => {
+  const file = join(DATA, 'picture-rules.mjs')
+  return existsSync(file) ? import(pathToFileURL(file).href) : { RULES: '', HINT: '', problems: () => [] }
+}
+
 // Nano Banana pictures. Several at once in one run cost about as much allowance as one.
 const image = async argv => {
   const { flags, rest } = parse(argv, ['out', 'name', 'count', 'ref', 'model'])
   const prompt = promptFrom(rest)
   const refs = flags.refs ?? []
   const count = Number(flags.count ?? 1)
-  if (!prompt.trim() || !flags.out) fail('usage: helper image --out <folder> [--name n] [--count 1-4] [--ref picture]... "prompt"')
+  if (!prompt.trim() || !(flags.out || flags.print)) fail('usage: helper image --out <folder>|--print [--name n] [--count 1-4] [--ref picture]... "prompt"')
   if (!Number.isInteger(count) || count < 1 || count > 4) fail('--count is 1 to 4')
   const name = flags.name ?? 'image'
   if (!/^[\w-]+$/.test(name)) fail('--name may hold letters, numbers, - and _ only')
   pickVendor(flags, [])
   guard({ paths: [process.cwd(), ...refs], texts: [['prompt', prompt]], tier: 'trusted' })
   for (const r of refs) if (!isPicture(fixPath(r))) fail(`${r} is not a JPG, PNG or WebP picture`)
+  const limits = await pictureRules()
+  const broken = limits.problems(prompt)
+  if (broken.length) fail(`the picture rules don't allow: ${broken.join(', ')}. Reword the prompt: ${limits.HINT}`)
+  if (flags.print) return console.log([prompt, limits.RULES].filter(Boolean).join('\n\n'))
   const dir = scratch('image')
   const started = Date.now()
   let run
@@ -363,6 +376,7 @@ const image = async argv => {
       `Make exactly ${count} picture${count > 1 ? 's' : ''} with your image generator (the image generation tool, or the image generator subagent if that is how you reach it). Go ahead without asking. Run no commands, and do not redo a picture that worked.`,
       names.length ? `Use these pictures in this folder as references: ${names.join(', ')}.` : '',
       prompt,
+      limits.RULES,
       'When done, reply with one line per picture saying what it shows.',
     ].filter(Boolean).join('\n\n')
     if (process.env.HELPER_DRY_RUN) return console.log(JSON.stringify(agyArgs({ prompt: task, mode: 'accept-edits', model: flags.model ?? 'gemini-helium-low', timeoutS: 290, settings: 'settings.json' })))

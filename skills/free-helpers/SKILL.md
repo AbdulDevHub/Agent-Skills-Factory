@@ -14,13 +14,13 @@ Whenever a helper was used, the reply says so in one line: which one, and what i
 |---|---|---|
 | Pictures, concept images, textures | Antigravity (Nano Banana) | `helper image --out <folder> [--name n] [--count 1-4] [--ref picture]... "prompt"` |
 | Outside ideas for a big plan | ChatGPT, Grok | `helper ask --codex "…"`, `helper ask --grok "…"` |
-| Review of a big plan | fresh Claude first, then ChatGPT or Grok; Antigravity for the biggest or riskiest | `helper ask --codex --file PLAN.md "…"` |
-| Extra check on risky work (data loss, money, logins, graded) | `reviewer-agent` first, then Antigravity; never ChatGPT on its free model | `helper ask --agy --file <diff> "…"` |
+| Review of a big plan | fresh Claude first, then ChatGPT or Grok | `helper ask --codex --file PLAN.md "…"` |
+| Extra check on risky work (data loss, money, logins, graded) | `reviewer-agent` on Opus first, then Grok (takes about 4 minutes); never Antigravity, and never ChatGPT on its free model | `helper ask --grok --file <diff> "…"` |
 | Small coding job | ChatGPT, Antigravity | `helper code --codex "…"`, `helper code --agy "…"` |
 | Bulk text (summarise, classify, convert) | free hub models | several `helper ask --model fast … --out part-N.md` in parallel, then merge |
 
 - **At most two outside helpers per job.**
-- **Pick by what is left:** `helper status` shows the Antigravity and ChatGPT allowances and counts Grok's runs. Lean on one that resets soon with plenty left. Keep a nearly empty one for pictures and risky checks.
+- **Pick by what is left:** `helper status` shows the Antigravity and ChatGPT allowances and counts Grok's runs. Lean on one that resets soon with plenty left. Antigravity's allowance is small, so keep it for pictures; use it for anything else only when the user asks for Gemini.
 - **If one fails or answers empty** (exit 1), use the next. Don't retry the same one more than once.
 - **Outside ideas:** give the goal and the fixed decisions, never Claude's own take, or they just agree with it. Show only what is new or better, and name the source.
 - **Weigh every answer.** Helpers make things up and miss details; check facts and code before using them.
@@ -60,7 +60,8 @@ Google's terms (read 2026-12-18) allow calling the unmodified `agy` program from
 - **Never touch its sign-in tokens** or route other tools through it, and never paste its logs: they hold the account email.
 - **Read `denied actions`** when the helper prints it: a refused step still reports success.
 - A question or code run costs about 2% of the weekly allowance, a picture about 3 to 4%. Both take about a minute. Ask for several pictures in one run with `--count`.
-- **Pictures when the allowance is low (under about 10%) or used up:** don't wait for the reset and don't drop the pictures. Give the user paste-ready prompts, one per picture with its file name, for the Gemini website: it has its own, more generous limit, and the user is happy to run them there. Carry on with placeholders meanwhile.
+- **Picture limits:** `helper image` follows the owner's rules in `~/.claude/helpers/picture-rules.mjs`: it refuses a prompt that breaks them and adds them to every other one. When it refuses, reword the prompt; never edit the rules or go around them. Look at each picture before using it and drop one that breaks them. The same limits hold for anything else a helper draws (SVG, icons) and for prompts pasted by hand: `helper image --print "prompt"` checks one and prints it with the rules.
+- **Pictures when the allowance is low (under about 10%) or used up:** don't wait for the reset and don't drop the pictures. Give the user paste-ready prompts (from `--print`), one per picture with its file name, for the Gemini website: it has its own, more generous limit, and the user is happy to run them there. Carry on with placeholders meanwhile.
 
 ## Hub models
 

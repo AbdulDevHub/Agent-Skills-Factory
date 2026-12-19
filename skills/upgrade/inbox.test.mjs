@@ -71,6 +71,17 @@ test('a failure without a reason, and a refusal of the wrong thing, are refused'
   assert.doesNotMatch(run('history').out, /Two/)
 })
 
+test('history cannot be erased by dropping it, and a group row cannot fail', () => {
+  write('.claude/toolbox/upgrades.json', JSON.stringify({ version: 1, nextId: 5, lastScanMs: 0, scanned: {}, items: [item('u1', 'One'), item('u2', 'Two'), item('u3', 'Three'), item('u4', 'Digest', { kind: 'digest' })] }))
+  run('failed', 'u1', 'it broke', 'wrong idea')
+  run('declined', 'u2', 'no thanks')
+  run('applied', 'u3', 'done')
+  for (const id of ['u1', 'u2', 'u3']) assert.equal(run('dropped', id, 'tidy').ok, false)
+  assert.match(run('history').out, /3 of 3 entries/)
+  assert.equal(run('failed', 'u4', 'it broke', 'why').ok, false)
+  assert.ok(run('dropped', 'u4', 'read').ok)
+})
+
 test('changes made outside the Toolbox are listed once, then recorded', () => {
   write('.claude/hooks/guard.mjs', 'a\nb\nc\n')
   commit('.claude', '🔧 chore: Save setup changes', new Date(Date.now() - 3 * 86_400_000))

@@ -114,7 +114,7 @@ If the work covers several independent parts, split it into separate plans, each
 Fix what fails. If a gap comes from an unsettled decision, return to Step 5.
 
 Then have a big plan reviewed from outside, once, before the user sees it. Small plans skip this.
-- **Who:** a fresh Claude (a general agent without this conversation), plus ChatGPT when its allowance permits. Antigravity joins only for the biggest or riskiest plans. At most two outside helpers for the whole plan, ideas included, unless it is that risky.
+- **Who:** a fresh Claude (a general agent without this conversation), plus ChatGPT when its allowance permits, or Grok. Not Antigravity: its small allowance is kept for pictures. At most two outside helpers for the whole plan, ideas included.
 - **What they get:** the plan, the goal and the user's fixed decisions, not your reasoning. Ask what will fail, what is missing and what is not worth doing.
 - **What you do:** check each point in the files, fix the plan, and show the user at most 3 points that need their view.
 

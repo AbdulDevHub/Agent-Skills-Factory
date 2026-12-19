@@ -76,6 +76,8 @@ if (cmd === 'show') {
 } else if (cmd === 'applied' || cmd === 'dropped') {
   const [id, note = '', cause = '', expected = ''] = args
   const item = find(id)
+  // Dropped items are forgotten after 30 days, so one that is already history may not become one.
+  if (cmd === 'dropped' && item.status !== 'open' && item.status !== 'snoozed') throw new Error(`${id} is already ${item.declined ? 'turned down' : item.status}${item.status === 'applied' ? ': use failed if it was undone' : ''}`)
   item.status = cmd
   delete item.rank
   if (cmd === 'applied') {
@@ -95,6 +97,7 @@ if (cmd === 'show') {
   const [id, what = '', why = ''] = args
   if (!what.trim() || !why.trim()) throw new Error('say what happened and why: failed u3 "what happened" "why"')
   const item = find(id)
+  if (item.kind === 'digest' || item.kind === 'chats') throw new Error(`${id} groups many finds: use dropped`)
   Object.assign(item, { status: 'failed', failedMs: Date.now(), failedNote: what, failedWhy: why })
   delete item.rank
   save(inbox)

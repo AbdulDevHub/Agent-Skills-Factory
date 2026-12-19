@@ -53,6 +53,18 @@ test('image: refuses a blocked reference, a bad name and too many pictures', () 
   assert.equal(helper(['image', '--out', 'x', '--count', '5', 'a cat']).status, 1)
 })
 
+test('image: the owner\'s picture rules block a prompt, travel with it, and stop everything when broken', () => {
+  const rules = text => ({ HELPER_DATA: dirname(join(dir, file(`rules-${text.length}/picture-rules.mjs`, text))) })
+  const env = rules("export const RULES = 'NO CATS RULE'\nexport const HINT = 'use a chair'\nexport const problems = t => t.match(/cat/g) ?? []")
+  const refused = helper(['image', '--out', 'x', 'a cat'], env)
+  assert.equal(refused.status, 1)
+  assert.match(refused.stderr, /don't allow: cat.*use a chair/)
+  assert.match(helper(['image', '--out', 'x', 'a chair'], env).stdout, /a chair.*NO CATS RULE/s)
+  assert.match(helper(['image', '--print', 'a chair'], env).stdout, /^a chair\s+NO CATS RULE/)
+  assert.equal(helper(['image', '--print', 'a cat'], env).status, 1)
+  assert.equal(helper(['image', '--out', 'x', 'a chair'], rules('export const = broken')).status, 1)
+})
+
 test('image: a reference must really be a picture', () => {
   const png = Buffer.from('89504e470d0a1a0a0000000d', 'hex')
   writeFileSync(join(dir, 'real.png'), png)

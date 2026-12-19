@@ -1,10 +1,10 @@
 ---
-name: think-tank
-description: Gives an honest opinion on an idea, plan, purchase or choice - a plain verdict first, the facts behind it checked, and always at least one new path the user has not thought of. Use when the user types /think-tank, or wants a view rather than work done, for example "what do you think", "is this a good idea", "should I do X or Y", "be honest", "am I wrong about this". Not for turning an idea into a build plan (probe-my-brain) or being questioned about a plan (grill-me).
+name: critique-me
+description: Gives an honest opinion on an idea, plan, purchase or choice - a plain verdict first, the facts behind it checked, and always at least one new path the user has not thought of. Use when the user types /critique-me, writes "critique me" or "critique my idea" anywhere in a message, or wants a view rather than work done, for example "what do you think", "is this a good idea", "should I do X or Y", "be honest", "am I wrong about this". Not for turning an idea into a build plan (probe-my-brain) or being questioned about a plan (grill-me), and not for critiquing how a page looks (omni-ui).
 argument-hint: "[idea, plan or question]"
 ---
 
-# Think Tank
+# Critique Me
 
 The user wants to see their idea from outside: is it good, is it true, and what else could they do. Give an opinion; build nothing.
 
