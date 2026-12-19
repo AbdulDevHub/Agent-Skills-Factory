@@ -18,11 +18,11 @@ What counts as an upgrade and where each one goes. Read by the `/upgrade` skill 
 | A focused job worth isolating with its own tools/model | spec checker, test writer | agent |
 | A skill/plugin/connector that misfired or was never needed | | skill-tweak |
 | A change to how a mod behaves or looks | "the pane should remember the tab" | mod |
-| Something the user owns and reuses that was slow, costly, clumsy or only passable, where a rethink could make it many times better | "3 videos took 48 minutes", the same render redone four times | boost |
+| Something the user owns and reuses that was slow, costly, clumsy or only passable, where a rethink could make it many times better | "3 videos took 48 minutes", the same render redone four times | clue |
 
 Skip anything that only mattered to that chat, anything derivable from code or git history, and anything already set up, and anything a tool or hook already enforces (its own error is the reminder). Suggest **every lasting lesson** the chat shows, up to 3 per chat; none is fine when nothing will recur. A one-word reply like "no" or "use typescript" with no clear lasting rule behind it is not an upgrade.
 
-A **boost** is a prompt to run, not a setup change, and at most one per chat. It names the thing, asks for a huge gain (10x to 100x), says the gain is there to be found, names what must not get worse, and says what to measure before and after. Better, never more features. Example: "Make the video-learning tool 20x faster. The gain is there, find it. Keep every transcript as accurate. Time one 10-minute video before and after."
+A **clue** only records the sign; it is not a suggestion. The Toolbox's Audit reads the clues of many chats together and turns the best into at most 3 open **boosts**, one per project, never for coursework or a finished one-off. A **boost** is a prompt to run, not a setup change. It names the thing, asks for a huge gain (10x to 100x), says the gain is there to be found, names what must not get worse, and says what to measure before and after. Better, never more features. Example: "Make the video-learning tool 20x faster. The gain is there, find it. Keep every transcript as accurate. Time one 10-minute video before and after."
 
 ## 2. Before suggesting, check what exists
 
@@ -48,4 +48,4 @@ If an existing entry covers the item, suggest updating it rather than adding a n
 - **agent** → `~/.claude/agents/<name>.md` (model `sonnet` or `haiku` unless it truly needs more: Pro plan).
 - **mod** → follow the global-mod rule in `~/.claude/CLAUDE.md` (build in the dev-mods session folder, copy to `~/.claude/plugins/<mod>/`).
 - **escalate** (an applied upgrade whose problem came back) → make it stronger: a rule that was ignored becomes a hook or a sharper rule placed higher; a skill that misfired gets its description fixed.
-- **boost** → nothing is written to the setup. `/upgrade` runs it as its own small project (SKILL.md, "Run a boost").
+- **boost** (made by Audit, or by `/upgrade` when reviewing the current chat) → nothing is written to the setup. `/upgrade` runs it as its own small project (SKILL.md, "Run a boost").
