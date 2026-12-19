@@ -60,7 +60,7 @@ Google's terms (read 2026-12-18) allow calling the unmodified `agy` program from
 - **Never touch its sign-in tokens** or route other tools through it, and never paste its logs: they hold the account email.
 - **Read `denied actions`** when the helper prints it: a refused step still reports success.
 - A question or code run costs about 2% of the weekly allowance, a picture about 3 to 4%. Both take about a minute. Ask for several pictures in one run with `--count`.
-- Under about 10% left: pictures go back to a paste-ready prompt for the Gemini website, which has its own, larger limit.
+- **Pictures when the allowance is low (under about 10%) or used up:** don't wait for the reset and don't drop the pictures. Give the user paste-ready prompts, one per picture with its file name, for the Gemini website: it has its own, more generous limit, and the user is happy to run them there. Carry on with placeholders meanwhile.
 
 ## Hub models
 
