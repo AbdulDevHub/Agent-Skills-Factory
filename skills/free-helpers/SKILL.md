@@ -87,7 +87,7 @@ A pinned model that is busy falls back to `auto` (the reply's `answered by` line
 - **The hub runs itself:** the FreeLLMAPI hub at 127.0.0.1:31415 starts itself through `helper` and stays in the tray. Providers in use: AI Studio, Groq, NVIDIA, OpenRouter (Cerebras and Mistral skipped, they need payment). Do not ask the user to open the app or re-add providers. Read model names from `helper models`; they change.
 
 ## New models (applying an `Update the Helper Models` row, or when the user says a helper got a better one)
-1. Read the row and today's setup in `MODELS.md`. Look up what each new model is good at and what it costs of the allowance: the maker's page and one independent source.
+1. Read the row, the full list of changes (`changes` in `~/.claude/helpers/state.json`) and today's setup in `MODELS.md`. Look up what each new model is good at and what it costs of the allowance: the maker's page and one independent source.
 2. Test. Hub: `helper models --test [id]...` (four questions with known answers; some models take minutes, and Gemini allows about 20 requests a day). Antigravity, ChatGPT and Grok: one real question with `helper ask --agy|--codex|--grok --model <id>`, and only for a model that could replace the one in use.
 3. Propose the best setup to the user: which model does which job, what changes and why. Change nothing that isn't better. Only the user can change which models a hub key may use (dashboard → Keys), so name the exact one to tick.
 4. After their yes: set the model where the table in `MODELS.md` says, update that table, and change "Who does what" above if a helper earned a bigger or smaller job.

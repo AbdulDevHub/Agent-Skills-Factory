@@ -1,7 +1,7 @@
 // What changed in the models the helpers can use, and a small fixed test to compare hub models. No network here.
 
 const NOT_CHAT = /image|embed|tts|audio|live|vision-only|guard|rerank|translate|robotics|^(auto|fusion|claude-)/i
-const NAMES = { hub: 'Free hub', agy: 'Antigravity', codex: 'ChatGPT', grok: 'Grok' }
+export const NAMES = { hub: 'Free hub', agy: 'Antigravity', codex: 'ChatGPT', grok: 'Grok' }
 
 // now and before: { hub, agy, codex, grok }, each a list of model ids, or undefined when it could not be read.
 // inUse: the same shape, the ids the setup points at. Returns one plain line per thing worth a look.
@@ -14,7 +14,7 @@ export const modelChanges = (now, before, inUse) =>
     const gone = (inUse[source] ?? []).filter(id => !ids.includes(id))
     return [
       ...(gone.length ? [`${NAMES[source]}: in use but gone: ${gone.join(', ')}`] : []),
-      ...(fresh.length ? [`${NAMES[source]}: new: ${fresh.slice(0, 8).join(', ')}${fresh.length > 8 ? ` and ${fresh.length - 8} more` : ''}`] : []),
+      ...(fresh.length ? [`${NAMES[source]}: new: ${fresh.join(', ')}`] : []),
     ]
   })
 

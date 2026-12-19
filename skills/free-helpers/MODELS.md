@@ -1,6 +1,6 @@
 # What each free model is good for
 
-Update this file when a "Research new model …" upgrade item is applied. Keep each entry short and give its source.
+Update this file when an "Update the Helper Models" upgrade item is applied. Keep each entry short and give its source.
 Last reviewed: 2026-12-19.
 
 ## What each trusted helper runs today (2026-12-19)

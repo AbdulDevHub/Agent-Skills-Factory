@@ -177,12 +177,29 @@ if (cmd === 'show') console.log(JSON.stringify(now)); else writeFileSync(f, JSON
   assert.equal(titles().length, 1)
   writeFileSync(rows, '[]') // handled
   assert.match(check({ hub: ['a', 'b', 'c', 'd'] }).stdout, /changed/)
-  assert.match(titles()[0].detail, /new: d\./)
+  assert.match(titles()[0].detail, /new: d$/)
   // One in use that is gone is named once, and again only if it came back and left again.
-  for (const [list, said] of [[['a'], /changed/], [['a'], /^\s*$/], [['a', 'b'], /changed/], [['a'], /changed/]]) {
+  for (const [list, said] of [[['a'], /changed/], [['a'], /^\s*$/], [['a', 'b'], /^\s*$/], [['a'], /changed/]]) {
     writeFileSync(rows, '[]')
     assert.match(check({ hub: list }).stdout, said)
   }
+  // A list that came back short once: its models are not new when they return.
+  writeFileSync(rows, '[]')
+  check({ hub: ['b'] })
+  writeFileSync(rows, '[]')
+  assert.match(check({ hub: ['a', 'b', 'c', 'd'] }).stdout, /^\s*$/)
+  // Many new ones: the row fits the inbox's limits and the whole list is kept.
+  const many = Array.from({ length: 40 }, (_, i) => `model-number-${i}`)
+  check({ hub: ['a', 'b', ...many] })
+  assert.equal(titles()[0].title, 'Update the Helper Models: model-number-0 +39')
+  assert.ok(titles()[0].detail.length <= 300)
+  assert.match(JSON.parse(readFileSync(join(data, 'state.json'), 'utf8')).changes[0], /model-number-39$/)
+  // A helper that can't be read is named; a failed add is reported and tried again.
+  assert.match(check({ agy: ['x'] }).stdout, /couldn't read the models of Free hub/)
+  writeFileSync(rows, 'broken')
+  assert.notEqual(check({ hub: ['b', 'later'] }).status, 0)
+  writeFileSync(rows, '[]')
+  assert.match(check({ hub: ['b', 'later'] }).stdout, /changed/)
 })
 
 test('models: the fixed test questions accept the right answer only', () => {

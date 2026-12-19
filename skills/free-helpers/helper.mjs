@@ -24,7 +24,7 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { TESTS, agyIds, codexIds, grokIds, modelChanges } from './models.mjs'
+import { NAMES, TESTS, agyIds, codexIds, grokIds, modelChanges } from './models.mjs'
 import {
   AGY_MODEL, AGY_PICTURE_MODEL, agyArgs, agyRunsToday, allowances, askCodex, askGrok, cleanEnv, copyImages, drop, findImages, grokEnv, grokExe, isPicture, runAgy, scratch,
 } from './vendors.mjs'
@@ -713,7 +713,7 @@ const trustedModels = () => {
 }
 const modelsInUse = () => {
   const codexToml = join(process.env.CODEX_HOME || join(HOME, '.codex'), 'config.toml')
-  const codex = existsSync(codexToml) ? readFileSync(codexToml, 'utf8').match(/^model\s*=\s*"([^"]+)"/m)?.[1] : undefined
+  const codex = existsSync(codexToml) ? readFileSync(codexToml, 'utf8').split(/^\s*\[/m)[0].match(/^model\s*=\s*"([^"]+)"/m)?.[1] : undefined
   return {
     hub: [...new Set(Object.entries(cfg.aliases).filter(([name, id]) => name !== 'embed' && !id.startsWith('auto')).map(([, id]) => id))],
     agy: [AGY_MODEL, AGY_PICTURE_MODEL],
@@ -729,33 +729,43 @@ const checkModels = async flags => {
   const base = flags.all ? await ensureHub().catch(() => null) : await findHub()
   if (!base && !flags.all) return quiet('hub not running; will try next session')
   // Only models the user's keys can serve; the hub also lists its whole catalog.
-  const hub = base ? (await hubFetch(base, '/models')).json.data.filter(m => m.available !== false).map(m => m.id) : undefined
+  // With --all a hub that fails is only left out, so the other helpers are still compared.
+  const hub = base
+    ? await hubFetch(base, '/models', { signal: AbortSignal.timeout(20000) }).then(r => r.json.data.filter(m => m.available !== false).map(m => m.id), err => {
+      if (!flags.all) throw err
+    })
+    : undefined
   const now = TESTING && process.env.HELPER_MODELS ? JSON.parse(process.env.HELPER_MODELS) : { hub, ...(flags.all ? trustedModels() : {}) }
   const { ids, savedMs, ...before } = readJson(SNAPSHOT, {})
   if (ids) before.hub ??= ids // the file from before 2026-12-19
   // One that is gone is named once, so a row the user drops doesn't come back with every scan.
   const inUse = modelsInUse()
-  const isGone = ([source, id]) => now[source]?.length && !now[source].includes(id)
   const told = state.toldGone ?? []
-  const changes = modelChanges(now, before, Object.fromEntries(Object.entries(inUse).map(([source, list]) => [source, list.filter(id => !told.includes(id))])))
+  const changes = modelChanges(now, before, Object.fromEntries(Object.entries(inUse).map(([source, list]) => [source, list.filter(id => !told.includes(`${source}:${id}`))])))
   let note = changes.length ? 'helper models changed' : ''
   if (changes.length) {
-    const waiting = JSON.parse(execFileSync(process.execPath, [INBOX, 'show'], { encoding: 'utf8' })).some(i => i.title === ROW)
+    const waiting = JSON.parse(execFileSync(process.execPath, [INBOX, 'show'], { encoding: 'utf8' })).some(i => i.title.startsWith(ROW))
+    const names = changes.flatMap(c => c.split(': ').at(-1).split(', '))
     if (waiting) note = 'helper model changes still waiting'
     else {
       execFileSync(process.execPath, [INBOX, 'add', JSON.stringify([{
         kind: 'skill-tweak',
-        title: ROW,
-        detail: `${changes.join('. ')}. Follow "New models" in the free-helpers skill: test, then propose the best setup.`.slice(0, 600),
+        // Named after the models, so a later row isn't taken for a repeat of one that was turned down.
+        title: `${ROW}: ${names[0]}${names.length > 1 ? ` +${names.length - 1}` : ''}`.slice(0, 120),
+        detail: `Follow "New models" in the free-helpers skill. ${changes.join('. ')}`.slice(0, 300), // the inbox's limit; state.json has it all
         target: '~/.claude/skills/free-helpers/MODELS.md',
       }]), HOME], { stdio: 'pipe' })
     }
   }
   // Saved only after the inbox has the row, so a failed add is tried again. While an older row still waits,
   // nothing is saved either, so what is new since then gets its own row later.
-  if (!note.endsWith('waiting')) writeJson(SNAPSHOT, { savedMs: Date.now(), ...before, ...Object.fromEntries(Object.entries(now).filter(([, list]) => list?.length)) })
-  const gone = Object.entries(inUse).flatMap(([source, list]) => list.map(id => [source, id])).filter(([source, id]) => isGone([source, id]) || (told.includes(id) && !now[source]?.length)).map(([, id]) => id)
-  writeJson(STATE, { ...state, lastModelCheckMs: Date.now(), ...(note.endsWith('waiting') ? {} : { toldGone: gone }) })
+  // Ids are only ever added, so a list that comes back short once doesn't make its models look new later.
+  const isWaiting = note.endsWith('waiting')
+  if (!isWaiting) writeJson(SNAPSHOT, { savedMs: Date.now(), ...before, ...Object.fromEntries(Object.entries(now).filter(([, list]) => list?.length).map(([source, list]) => [source, [...new Set([...(before[source] ?? []), ...list])]])) })
+  const toldGone = Object.entries(inUse).flatMap(([source, list]) => list.filter(id => (now[source]?.length ? !now[source].includes(id) : told.includes(`${source}:${id}`))).map(id => `${source}:${id}`))
+  writeJson(STATE, { ...state, lastModelCheckMs: Date.now(), ...(isWaiting ? {} : { toldGone, ...(changes.length ? { changes } : {}) }) })
+  const unread = flags.all ? Object.keys(NAMES).filter(source => before[source] && !now[source]?.length) : []
+  if (unread.length) note = [note, `couldn't read the models of ${unread.map(source => NAMES[source]).join(', ')}`].filter(Boolean).join('; ')
   if (flags.all) console.log(note) // one line for the Toolbox; empty when there is nothing to say
   changes.forEach(c => quiet(c))
   if (!changes.length) quiet('no changes')
@@ -788,7 +798,8 @@ const models = async argv => {
     try {
       await checkModels(flags)
     } catch (err) {
-      if (!flags.quiet) throw err
+      // Quiet is for the session start; the Toolbox has to hear about a failure.
+      if (!flags.quiet || flags.all) throw err
     }
     return
   }
