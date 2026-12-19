@@ -34,7 +34,7 @@ The user restricted each provider to one model:
 
 ## Antigravity free plan (`helper image`, `helper ask --agy`, `helper code --agy`)
 - **Models (agy 1.6.1, 2026-12-19):** `gemini-helium-*` and `gemini-4-hydrogen-*`, each low, medium, high and xhigh. The helper uses `gemini-helium-high` for questions and code, and `gemini-helium-low` for pictures, where the text model only passes the prompt on.
-- **Quota:** weekly; `helper status` shows it. About 2% a run.
+- **Quota:** weekly; `helper status` shows it. About 2% a question, 3 to 4% a picture.
 - **Pictures:** Nano Banana, about 55 s each, JPG, 1344x756 for 16:9 and 1024x1024 for square. Good painted and photographic looks.
 - **Use it for:** pictures, the biggest plans, checks on risky work.
 

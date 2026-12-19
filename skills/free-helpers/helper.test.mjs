@@ -2,12 +2,12 @@
 // node --test helper.test.mjs    runs offline: no helper is started and no allowance is spent.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { agySettings, copyImages, findImages, hideEmails, parseAgy, refusals, runAgy } from './vendors.mjs'
+import { agySettings, copyImages, findImages, hideEmails, parseAgy, refusals, runAgy, writeDenies } from './vendors.mjs'
 
 const HELPER = join(dirname(fileURLToPath(import.meta.url)), 'helper.mjs')
 const dir = mkdtempSync(join(tmpdir(), 'helper-test-'))
@@ -46,29 +46,56 @@ test('only one helper at a time, and a valid model name', () => {
   assert.match(helper(['ask', '--codex', '--model', 'a & calc', 'hi']).stderr, /invalid --model/)
 })
 
-test('image: refuses a blocked reference and a bad name, and never allows commands', () => {
+test('image: refuses a blocked reference, a bad name and too many pictures', () => {
   assert.match(helper(['image', '--out', 'x', '--ref', '.env', 'a cat']).stderr, /Blocked/)
   assert.match(helper(['image', '--out', 'x', '--name', '../up', 'a cat']).stderr, /--name/)
-  const ok = helper(['image', '--out', 'x', '--count', '4', 'a cat'])
-  const settings = JSON.parse(JSON.parse(ok.stdout).at(-1))
-  assert.ok(settings.permissions.deny.includes('command(*)'))
+  assert.equal(helper(['image', '--out', 'x', '--count', '4', 'a cat']).status, 0)
+  assert.equal(helper(['image', '--out', 'x', '--count', '5', 'a cat']).status, 1)
 })
 
-test('Antigravity settings always deny MCP and browser tools, and other AI commands in code runs', () => {
-  for (const commands of [false, true]) {
-    const { permissions, allowNonWorkspaceAccess } = JSON.parse(agySettings({ commands }))
-    assert.equal(allowNonWorkspaceAccess, false)
-    for (const rule of ['mcp(*)', 'execute_url(*)', 'read_file(.env)']) assert.ok(permissions.deny.includes(rule), rule)
+test('image: a reference must really be a picture', () => {
+  const png = Buffer.from('89504e470d0a1a0a0000000d', 'hex')
+  writeFileSync(join(dir, 'real.png'), png)
+  assert.equal(helper(['image', '--out', 'x', '--ref', 'real.png', 'a cat']).status, 0)
+  for (const f of [file('auth.json', '{"token": "x"}'), file('fake.png', 'token = x')]) {
+    const r = helper(['image', '--out', 'x', '--ref', f, 'a cat'])
+    assert.equal(r.status, 1)
+    assert.match(r.stderr, /not a JPG/)
   }
-  const deny = JSON.parse(agySettings({ commands: true })).permissions.deny.join(' ')
-  for (const c of ['gh', 'helper', 'agy', 'push']) assert.match(deny, new RegExp(c))
+})
+
+test('ask --out never replaces a file', () => {
+  const r = helper(['ask', '--codex', '--out', file('mine.md', 'keep'), 'hi'])
+  assert.match(r.stderr, /already exists/)
+  assert.equal(readFileSync(join(dir, 'mine.md'), 'utf8'), 'keep')
+})
+
+test('Antigravity settings deny MCP and browser tools, every command, and secret files', () => {
+  const { permissions, allowNonWorkspaceAccess } = JSON.parse(agySettings(dir))
+  assert.equal(allowNonWorkspaceAccess, false)
+  for (const rule of ['mcp(*)', 'execute_url(*)', 'command(*)', 'read_file(.env)']) assert.ok(permissions.deny.includes(rule), rule)
+  assert.ok(permissions.deny.some(r => /read_file\(\/.*\/\.ssh\)/.test(r)))
+  assert.deepEqual(permissions.allow, ['read_url(*)'])
+  const copy = join(dir, 'runs', 'mine')
+  mkdirSync(copy, { recursive: true })
+  file('runs/other/a.txt', 'x')
+  const mine = `write_file(${copy.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '')})`
+  symlinkSync(dir, join(dir, 'runs', 'link-to-parent'), 'junction')
+  const rules = writeDenies(copy)
+  assert.ok(!rules.some(r => /link-to-parent|Documents and Settings/.test(r)))
+  assert.ok(rules.includes(mine.replace(/mine\)$/, 'other)')))
+  assert.ok(rules.some(r => r.endsWith('/.ssh)') || r.endsWith('/.claude)')))
+  // Neither the copy, nor a folder it sits in, may be denied.
+  assert.ok(!rules.some(r => mine.startsWith(r.slice(0, -1) + '/') || r === mine))
 })
 
 test('Antigravity: a second run and a loop are refused before it starts', () => {
   const dataDir = join(dir, 'lock')
-  mkdirSync(join(dataDir, 'agy.lock'), { recursive: true })
+  mkdirSync(dataDir, { recursive: true })
+  writeFileSync(join(dataDir, 'agy.lock'), String(process.pid))
   assert.throws(() => runAgy({ dir, prompt: 'x', dataDir }), /already running/)
   assert.throws(() => runAgy({ dir, prompt: 'x', dataDir, runsToday: 20 }), /loop/)
+  assert.ok(existsSync(join(dataDir, 'agy.lock')))
 })
 
 test('Antigravity answers: refused actions, cut-off answers and errors are reported, emails hidden', () => {

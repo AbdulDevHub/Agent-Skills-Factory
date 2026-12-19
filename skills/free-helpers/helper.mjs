@@ -4,7 +4,7 @@
 //   helper ask --agy|--codex|--grok [--file f]... "prompt"     the same, answered by a trusted helper (Antigravity, ChatGPT, Grok)
 //   helper image --out <folder> [--name n] [--count 1-4] [--ref picture]... "prompt"   Nano Banana pictures through Antigravity
 //   helper code [--model <id>] [--gh|--grok|--codex|--agy] "task"  a coding agent edits a history-free copy of HEAD, prints a diff
-//     untrusted (free hub models via Copilot) and --grok: file tools only; --codex, --gh: web, skills, MCPs, commands; --agy: web, commands
+//     untrusted (free hub models via Copilot) and --grok: file tools only; --codex, --gh: web, skills, MCPs, commands; --agy: web, files
 //   helper code --list | --clean <id>
 //   helper handoff [--file f]... [--inline] [--copy] "task"   prompt file for the user to paste into Antigravity
 //   helper handoff --check <id>
@@ -21,7 +21,7 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import {
-  agyArgs, agyRunsToday, allowances, askCodex, askGrok, cleanEnv, copyImages, drop, findImages, grokEnv, grokExe, runAgy, scratch,
+  agyArgs, agyRunsToday, allowances, askCodex, askGrok, cleanEnv, copyImages, drop, findImages, grokEnv, grokExe, isPicture, runAgy, scratch,
 } from './vendors.mjs'
 
 const HOME = homedir()
@@ -348,6 +348,7 @@ const image = async argv => {
   if (!/^[\w-]+$/.test(name)) fail('--name may hold letters, numbers, - and _ only')
   pickVendor(flags, [])
   guard({ paths: [process.cwd(), ...refs], texts: [['prompt', prompt]], tier: 'trusted' })
+  for (const r of refs) if (!isPicture(fixPath(r))) fail(`${r} is not a JPG, PNG or WebP picture`)
   const dir = scratch('image')
   const started = Date.now()
   let run
@@ -364,7 +365,7 @@ const image = async argv => {
       prompt,
       'When done, reply with one line per picture saying what it shows.',
     ].filter(Boolean).join('\n\n')
-    if (process.env.HELPER_DRY_RUN) return console.log(JSON.stringify(agyArgs({ prompt: task, mode: 'accept-edits', model: flags.model ?? 'gemini-helium-low', commands: false, timeoutS: 290 })))
+    if (process.env.HELPER_DRY_RUN) return console.log(JSON.stringify(agyArgs({ prompt: task, mode: 'accept-edits', model: flags.model ?? 'gemini-helium-low', timeoutS: 290, settings: 'settings.json' })))
     say(`making ${count} picture${count > 1 ? 's' : ''} with Nano Banana…`)
     run = runAgy({ dir, prompt: task, mode: 'accept-edits', model: flags.model ?? 'gemini-helium-low', timeoutS: 120 + 90 * count, dataDir: DATA, runsToday: agyRunsToday(readLog()) })
     saved = copyImages(findImages(run.conversationId, started), resolve(fixPath(flags.out)), name)
@@ -387,6 +388,7 @@ const ask = async argv => {
   guard({ paths: [process.cwd(), ...flags.file], tier })
   const files = readFiles(flags.file)
   guard({ texts: [['prompt', prompt], ['system', flags.system ?? ''], ...files], tier })
+  if (flags.out && existsSync(fixPath(flags.out))) fail(`${flags.out} already exists; pick a new name`)
   const fileBlock = files.map(([f, t]) => `File: ${resolve(f)}\n\`\`\`\n${t}\n\`\`\``).join('\n\n')
   if (vendor) return askVendor({ vendor, flags, prompt, text: [flags.system, fileBlock, prompt].filter(Boolean).join('\n\n') })
   const messages = [
@@ -412,7 +414,7 @@ const ask = async argv => {
   const { json, routed } = reply
   const answer = json.choices?.[0]?.message?.content ?? ''
   const servedBy = routed ?? json.model ?? model
-  if (flags.out) writeFileSync(flags.out, answer)
+  if (flags.out) writeFileSync(fixPath(flags.out), answer)
   else process.stdout.write(`${answer}\n`)
   say(`answered by ${servedBy}${flags.out ? ` → ${flags.out}` : ''}`)
   log({ cmd: 'ask', model, servedBy, files: flags.file.map(f => resolve(f)), inChars: JSON.stringify(messages).length, outChars: answer.length, task: prompt.slice(0, 80) })
@@ -443,13 +445,9 @@ const removeRun = dir => rmSync(dir, { recursive: true, force: true, maxRetries:
 
 // Grok Build (xAI). Trusted with the user's files since 2026-12-18, but it still gets file tools only: its sandbox is not
 // enforced on Windows, so a shell could write anywhere. It runs headless in the history-free copy with a sealed, empty HOME
-// (see grokEnv). The privacy settings in ~/.grok/config.toml stay on; a missing one is reported, not fatal.
-const GROK_PINS = [/^\s*disable_codebase_upload\s*=\s*true/m, /^\s*trace_upload\s*=\s*false/m, /^\s*telemetry\s*=\s*false/m, /^\s*sessions\s*=\s*false/m]
+// (see grokEnv).
 const runGrok = ({ id, root, dir, env, task, model }) => {
   Object.assign(env, grokEnv())
-  const pins = join(env.GROK_HOME, 'config.toml')
-  const set = existsSync(pins) ? readFileSync(pins, 'utf8') : ''
-  if (!GROK_PINS.every(r => r.test(set))) say(`note: ${pins} lost some privacy settings (see SETUP.md, Grok section)`)
   const prompt = `${task}\n\nRules: you can only read and edit files in this folder; there is no shell. Do not try to run tests or commands. When done, reply with a short summary of what you changed and anything left undone.`
   // Headless runs can't answer approval prompts, so edits only land with --always-approve. That is safe only
   // because --tools is an allow-list of file tools: no terminal, scheduler, MCP (use_tool), image or feedback tools exist.
@@ -500,13 +498,13 @@ const runCodex = ({ id, root, dir, env, task, model }) => {
   return run
 }
 
-// Antigravity in the throwaway copy: its terminal sandbox is on, and no MCP, browser, GitHub or other AI command is allowed.
+// Antigravity in the throwaway copy: file tools and web reading only (see agySettings).
 const codeAgy = ({ id, root, dir, task, model }) => {
-  const prompt = `${task}\n\nRules: make your changes in this folder only (it is a throwaway copy; your diff is reviewed and applied by another agent). Do not commit. When done, reply with a short summary of what you changed, what you checked, and anything left undone.`
+  const prompt = `${task}\n\nRules: make your changes in this folder only (it is a throwaway copy; your diff is reviewed and applied by another agent). There is no shell, so do not try to run tests or commands. When done, reply with a short summary of what you changed and anything left undone.`
   writeJson(join(RUNS, `${id}.json`), { id, root, dir, model: model ?? 'agy-default', agy: true, task, startedMs: Date.now() })
   if (git(['status', '--porcelain'], root)) say('note: your uncommitted changes are not in the helper copy (it starts from HEAD)')
   say(`running Antigravity in ${dir}…`)
-  const run = runAgy({ dir, prompt, mode: 'accept-edits', model, commands: true, timeoutS: 540, dataDir: DATA, runsToday: agyRunsToday(readLog()) })
+  const run = runAgy({ dir, prompt, mode: 'accept-edits', model, timeoutS: 540, dataDir: DATA, runsToday: agyRunsToday(readLog()) })
   if (run.denied.length) say(`denied actions: ${JSON.stringify(run.denied).slice(0, 600)}`)
   return { status: run.error ? 1 : 0, stdout: run.answer, stderr: run.error, model: run.servedBy }
 }

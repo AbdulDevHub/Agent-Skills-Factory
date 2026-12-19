@@ -33,8 +33,8 @@ The user trusts OpenAI, Google, xAI and GitHub-hosted models like Claude, and do
 |---|---|---|
 | Guard blocks | secrets only: keys, passwords, `.env`, credential folders, the user's email, `.no-free-helpers` folders | everything: secrets, plus course work and personal files |
 | `ask` runs in | an empty folder, with no commands | the hub, text only |
-| `code` tools | Codex and `--gh`: web, commands, skills, context7 + Playwright. Antigravity: web and test commands, no MCPs. Grok: file tools only, because its sandbox doesn't work on Windows | file tools only; sealed empty HOME |
-| `code` edits | only inside the throwaway copy (Codex and Antigravity enforce it, Grok has no shell to leave it with, `--gh` is only asked to) | only inside the throwaway copy |
+| `code` tools | Codex and `--gh`: web, commands, skills, context7 + Playwright. Antigravity: file tools and web reading, no commands, so run the tests yourself. Grok: file tools only, because its sandbox doesn't work on Windows | file tools only; sealed empty HOME |
+| `code` edits | only inside the throwaway copy (Codex enforces it, Antigravity and Grok have no shell to leave it with, `--gh` is only asked to) | only inside the throwaway copy |
 
 - **Why the copy, even for trusted helpers:** they are weaker than Opus, so Claude reviews every diff before it reaches the real folder.
 - **Why secrets are still blocked for trusted helpers:** a leaked key can't be taken back.
@@ -55,11 +55,11 @@ The list is `~/.claude/helpers/blocklist.txt`: entries after `[untrusted-only]` 
 
 ## Antigravity rules
 Google's terms (read 2026-12-18) allow calling the unmodified `agy` program from another tool. These keep the account safe:
-- **Only through `helper`,** which switches off its MCP and browser tools for that run and leaves the user's own Antigravity alone.
+- **Only through `helper`,** which refuses every MCP and browser tool for that run (the servers still start) and leaves the user's own Antigravity alone.
 - **Never in a loop, on a schedule or unwatched in the background.** The helper refuses a second run at the same time and more than 20 a day.
 - **Never touch its sign-in tokens** or route other tools through it, and never paste its logs: they hold the account email.
 - **Read `denied actions`** when the helper prints it: a refused step still reports success.
-- A run costs about 2% of the weekly allowance and takes 30 to 80 seconds, pictures about a minute. Ask for several pictures in one run with `--count`.
+- A question or code run costs about 2% of the weekly allowance, a picture about 3 to 4%. Both take about a minute. Ask for several pictures in one run with `--count`.
 - Under about 10% left: pictures go back to a paste-ready prompt for the Gemini website, which has its own, larger limit.
 
 ## Hub models

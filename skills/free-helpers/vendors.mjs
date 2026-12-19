@@ -5,15 +5,14 @@
 // loop or on a schedule, never its sign-in tokens. Its log holds the account email, so nothing here prints it.
 import { spawnSync } from 'node:child_process'
 import {
-  copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync,
+  closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { basename, extname, join } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 
 const HOME = homedir()
 const DAY_MS = 24 * 3600 * 1000
 const AGY_DAILY_LIMIT = 20 // a brake on accidental loops; a normal day is under 10
-const AGY_LOCK_STALE_MS = 40 * 60 * 1000
 const BRAIN = join(HOME, '.gemini', 'antigravity-cli', 'brain')
 const IMAGE = /\.(jpe?g|png|webp)$/i
 const MAX_ARG = 8000 // Windows caps a command line at about 32,000 characters
@@ -35,57 +34,97 @@ export const drop = dir => rmSync(dir, { recursive: true, force: true, maxRetrie
 // Passed with --settings, so it holds for this run only and the user's own Antigravity stays as it is.
 // Its MCP servers still start (only a global switch stops that), but every MCP tool is denied: Chrome DevTools and GitHub
 // would act as the user.
-export const agySettings = ({ commands = false } = {}) => JSON.stringify({
+// Only deny rules hold in a headless run: tested 2026-12-19, commands missing from an allow list ran anyway, and could read
+// files outside the copy. So every command is denied, in code runs too, and Claude runs the tests itself.
+// The same goes for writing: allowNonWorkspaceAccess didn't stop a new file outside the folder, so everything beside the
+// folder, at each level up to the drive, is denied by name. Its own data folder (.gemini) stays writable: pictures land there.
+const rulePath = p => p.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '')
+// A link that leads to a parent of the folder ("C:/Documents and Settings" is C:/Users) is skipped: agy follows links, so
+// denying it would deny the folder too.
+export const writeDenies = dir => {
+  const rules = []
+  const inside = `${realpathSync.native(dir)}\\`.replace(/\\/g, '/').toLowerCase()
+  const leadsHere = p => {
+    try {
+      return inside.startsWith(`${realpathSync.native(p)}\\`.replace(/\\+/g, '/').toLowerCase())
+    } catch (err) {
+      return err.code === 'EPERM' || err.code === 'EACCES' // a system link nobody may follow
+    }
+  }
+  for (let here = resolve(dir), up = dirname(here); up !== here; here = up, up = dirname(here)) {
+    let names = []
+    try {
+      names = readdirSync(up)
+    } catch {}
+    for (const n of names) {
+      const beside = join(up, n)
+      if (beside !== here && beside !== join(HOME, '.gemini') && !/[()$]/.test(n) && !leadsHere(beside)) rules.push(`write_file(${rulePath(beside)})`)
+    }
+  }
+  return rules
+}
+export const agySettings = dir => JSON.stringify({
   allowNonWorkspaceAccess: false,
   enableTerminalSandbox: true,
   permissions: {
-    allow: commands
-      ? ['read_url(*)', 'command(regex:(node|npm|npx|pnpm|yarn|bun|uv|uvx|python|pytest|vitest|jest|tsc|eslint|prettier|ls|dir|cat|rg|Get-ChildItem|Get-Content|Select-String|Test-Path)( .*)?)', 'command(regex:git (status|diff|log|show)( .*)?)']
-      : ['read_url(*)'],
+    allow: ['read_url(*)'],
     deny: [
-      'mcp(*)', 'execute_url(*)',
-      ...(commands ? ['command(regex:(gh|helper|agy|claude|codex|grok|copilot)( .*)?)', 'command(regex:git (push|commit|remote|config)( .*)?)'] : ['command(*)']),
+      'mcp(*)', 'execute_url(*)', 'command(*)',
       'read_file(.env)', 'read_file(.env.*)',
-      ...['.ssh', '.aws', '.codex', '.grok', '.copilot', '.claude/helpers/config.json', '.gemini/oauth_creds.json'].map(p => `read_file(${HOME.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '')}/${p})`),
+      ...['.ssh', '.aws', '.codex', '.grok', '.copilot', '.claude/helpers/config.json', '.claude/.credentials.json', '.gemini/oauth_creds.json'].map(p => `read_file(${rulePath(HOME)}/${p})`),
+      ...writeDenies(dir),
     ],
     ask: [],
   },
 })
 
+const alive = pid => {
+  try {
+    return pid > 0 && process.kill(pid, 0)
+  } catch (err) {
+    return err.code === 'EPERM'
+  }
+}
 // One run at a time, and not more than a day's worth: the terms ban unattended loops.
 const agyLock = (dataDir, runsToday) => {
   if (runsToday >= AGY_DAILY_LIMIT) throw new Error(`Antigravity already ran ${runsToday} times in 24 hours; that looks like a loop, so it stops here`)
   const lock = join(dataDir, 'agy.lock')
-  if (existsSync(lock) && Date.now() - statSync(lock).mtimeMs > AGY_LOCK_STALE_MS) drop(lock)
   mkdirSync(dataDir, { recursive: true })
+  const take = () => writeFileSync(lock, String(process.pid), { flag: 'wx' })
   try {
-    mkdirSync(lock)
+    take()
   } catch {
-    throw new Error('Antigravity is already running for another job; wait for it, never run two at once')
+    if (alive(Number(readFileSync(lock, 'utf8')))) throw new Error('Antigravity is already running for another job; wait for it, never run two at once')
+    drop(lock) // its helper was killed
+    take()
   }
   return () => drop(lock)
 }
 
-export const agyArgs = ({ prompt, mode, model, commands, timeoutS }) => [
+export const agyArgs = ({ prompt, mode, model, timeoutS, settings }) => [
   '-p', prompt, '--mode', mode, '--model', model, '--output-format', 'json', '--print-timeout', `${timeoutS}s`,
-  '--sandbox', '--settings', agySettings({ commands }),
+  '--sandbox', '--settings', settings,
 ]
 
-export const runAgy = ({ dir, prompt, mode = 'plan', model = 'gemini-helium-high', commands = false, timeoutS = 290, dataDir, runsToday = 0 }) => {
+export const runAgy = ({ dir, prompt, mode = 'plan', model = 'gemini-helium-high', timeoutS = 290, dataDir, runsToday = 0 }) => {
   let text = prompt
   if (prompt.length > MAX_ARG) {
     writeFileSync(join(dir, 'PROMPT.md'), prompt)
     text = 'Read PROMPT.md in this folder in full and do exactly what it says. Put your whole answer in your reply, not in a file.'
   }
   const unlock = agyLock(dataDir, runsToday)
+  const aside = scratch('settings') // a file, because the rules are too long for the command line
   try {
-    const run = spawnSync('agy', agyArgs({ prompt: text, mode, model, commands, timeoutS }), {
+    const settings = join(aside, 'settings.json')
+    writeFileSync(settings, agySettings(dir))
+    const run = spawnSync('agy', agyArgs({ prompt: text, mode, model, timeoutS, settings }), {
       cwd: dir, env: cleanEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
       timeout: (timeoutS + 60) * 1000, maxBuffer: 64 * 1024 * 1024,
     })
     const result = parseAgy(run)
     return { ...result, denied: [...result.denied, ...refusals(result.conversationId)], servedBy: `agy:${model}` }
   } finally {
+    drop(aside)
     unlock()
   }
 }
@@ -113,6 +152,20 @@ export const parseAgy = ({ status, stdout, stderr, error }) => {
     conversationId: json.conversation_id,
     error: failed ? hideEmails(`${typeof failed === 'string' ? failed : JSON.stringify(failed)} ${String(stderr ?? '').trim().slice(-400)}`).trim() : '',
   }
+}
+
+// A reference must really be a picture: its name and its first bytes have to agree, so no other file slips past the text scan.
+export const isPicture = file => {
+  if (!IMAGE.test(file)) return false
+  const head = Buffer.alloc(12)
+  const fd = openSync(file, 'r')
+  try {
+    readSync(fd, head, 0, 12, 0)
+  } finally {
+    closeSync(fd)
+  }
+  const hex = head.toString('hex')
+  return hex.startsWith('ffd8ff') || hex.startsWith('89504e470d0a1a0a') || (hex.startsWith('52494646') && head.toString('latin1', 8) === 'WEBP')
 }
 
 // Pictures land in Antigravity's own folder for that conversation (or for a subagent it started), always as a JPG.
@@ -165,8 +218,16 @@ export const grokExe = () => {
   const exe = join(GROK_HOME, 'bin', 'grok.exe')
   return existsSync(exe) ? exe : 'grok'
 }
+// The privacy settings in ~/.grok/config.toml stay on; a missing one is reported, not fatal.
+const GROK_PINS = [/^\s*disable_codebase_upload\s*=\s*true/m, /^\s*trace_upload\s*=\s*false/m, /^\s*telemetry\s*=\s*false/m, /^\s*sessions\s*=\s*false/m]
+const checkPins = () => {
+  const pins = join(GROK_HOME, 'config.toml')
+  const set = existsSync(pins) ? readFileSync(pins, 'utf8') : ''
+  if (!GROK_PINS.every(r => r.test(set))) console.error(`[helper] note: ${pins} lost some privacy settings (see SETUP.md, Grok section)`)
+}
 // A sealed, empty home: otherwise Grok imports ~/.claude, ~/.agents and ~/.cursor, and with them the user's permission rules.
 export const grokEnv = () => {
+  checkPins()
   const isoHome = join(process.env.LOCALAPPDATA || tmpdir(), 'grok-iso-home')
   mkdirSync(isoHome, { recursive: true })
   return {
@@ -176,11 +237,11 @@ export const grokEnv = () => {
   }
 }
 
-// A text question: Grok may only read the empty folder it runs in.
+// A text question: the prompt comes from a file, and its one tool is a to-do list, so it can't read the disk.
 export const askGrok = ({ dir, prompt, model }) => {
   const file = join(dir, 'PROMPT.md')
   writeFileSync(file, prompt)
-  const args = ['--prompt-file', file, '--tools', 'read_file', '--disallowed-tools', 'search_tool,use_tool,run_terminal_command',
+  const args = ['--prompt-file', file, '--tools', 'todo_write', '--disallowed-tools', 'search_tool,use_tool,run_terminal_command',
     '--deny', 'run_terminal_command', '--sandbox', 'workspace', '--disable-web-search', '--no-memory', '--no-subagents', '--no-plan']
   if (model) args.push('--model', model)
   const run = spawnSync(grokExe(), args, {
