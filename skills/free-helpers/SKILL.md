@@ -71,9 +71,9 @@ Google's terms (read 2026-12-18) allow calling the unmodified `agy` program from
 
 Aliases live in `~/.claude/helpers/config.json` under `aliases`; the current models and their speeds are in `MODELS.md`.
 - `fast` = Qwen on Groq, for bulk work.
-- `smart` = the hub's `auto:smart` route.
-- `ultra` = Nemotron Ultra.
-- `code` = the same as `smart`, since its own model was withdrawn.
+- `smart` = Nemotron 3.5 Super, the default: accurate, but only about 50 requests a day.
+- `ultra` = GLM 5.3 Flash: the best answers here, but about 2 minutes each.
+- `code` = the same model as `smart`.
 - `gemini` = `gemini-flash`, which tracks Google's latest Flash. It is slow (about 1 min) and has about 20 requests a day.
 
 A pinned model that is busy falls back to `auto` (the reply's `answered by` line says so); add `--strict` to stop that.

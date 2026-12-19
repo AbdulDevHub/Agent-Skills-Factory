@@ -15,21 +15,21 @@ The jobs in `SKILL.md` fit these models. The user follows the news and says when
 `--model <id>` tries another one for a single run.
 
 ## What's live in the hub (tested 2026-12-19)
-Keys: AI Studio, Groq, NVIDIA NIM and OpenRouter. The user locked each key to one model, so only that one answers; the rest of the hub's list says "no usable key". Cerebras (needs a card) and Mistral (paid) were skipped.
+Keys: AI Studio, Groq, NVIDIA NIM and OpenRouter. The user limits each key to the models below (dashboard → Keys); the rest of the hub's list says "no usable key". Cerebras (needs a card) and Mistral (paid) were skipped.
 
-| Alias | Model | Provider | State on 2026-12-19 |
+Each model got the same four small tests: a four-step sum, reading tricky JavaScript, finding two planted data-loss bugs, and sorting five lines into strict JSON.
+
+| Alias | Model | Provider | Result on 2026-12-19 |
 |---|---|---|---|
-| `fast`, and where `smart` and `code` end up | `qwen3.8-27b` | Groq | Works, under 1 s. 30 requests/min, 250/day. Got a four-step sum wrong twice when told "number only", right when it could show its work: always let it |
-| `gemini` | `gemini-flash` | AI Studio | Timed out at 60 s, then rate-limited. 20 requests/day |
-| `ultra` | `nemotron-3-ultra-550b` | NVIDIA | Down on NVIDIA's side |
-| none | `poolside-laguna-s-2.1` | OpenRouter | Gone from the catalogue, so this key does nothing now |
+| `smart` (the default), `code` | `nemotron-3.5-super-vl` | OpenRouter | 4 of 4 right, 2 to 58 s. About 50 requests/day |
+| `fast` | `qwen3.8-27b` | Groq | 2 of 4, about 1 s: misread the JavaScript and missed a bug. 250 requests/day. Simple bulk work only, and let it show its work |
+| `ultra` | `glm-5.3-flash` | NVIDIA | 4 of 4, with the best bug list of all, but 90 to 135 s even for one word. For a hard question that can wait, never for bulk |
+| `gemini` | `gemini-flash` | AI Studio | Unreliable: 2 of 4 tries answered, after about 30 s; the others timed out or hit "high demand". 20 requests/day |
+| none | `gemini-4-hydrogen` | AI Studio | No answer in three tries. Antigravity has this model too, so use it there |
 
-**Better picks on the same free keys** (by the hub's own ranking, lower is better; untested, because the keys are locked). The user changes a key's model in the dashboard:
-- NVIDIA: `glm-5.3-flash`, rank 23, 1M context, 40 requests/min. Nemotron Ultra is rank 61.
-- OpenRouter: `nemotron-3.5-super-vl`, rank 50, 1M context, about 50 requests/day.
-- Groq and AI Studio already have their best one (Qwen rank 39, Gemini Flash rank 25). AI Studio also lists Gemini 4 Hydrogen, not ranked yet.
-
-No image or embedding models are available with these keys. Images go through `helper image` (Nano Banana in Antigravity).
+- `poolside-laguna-s-2.1` is still ticked on the OpenRouter key but was withdrawn; harmless.
+- A model that fails falls back to `auto`, which is usually Qwen: check the `answered by` line.
+- No image or embedding models are available with these keys. Images go through `helper image` (Nano Banana in Antigravity).
 
 ## Gemini 3.8 Flash (alias `gemini`; AI Studio free key via FreeLLMAPI; also in Antigravity as Low/Medium/High)
 - **Good at:**
