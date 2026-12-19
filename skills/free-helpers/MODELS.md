@@ -1,22 +1,35 @@
 # What each free model is good for
 
 Update this file when a "Research new model …" upgrade item is applied. Keep each entry short and give its source.
-Last reviewed: 2026-10-30 (Antigravity: 2026-12-19).
+Last reviewed: 2026-12-19.
 
-## What's live in the hub (tested 2026-10-30)
-Keys added: AI Studio, Groq, NVIDIA NIM and OpenRouter. Cerebras needs a credit card and Mistral costs money, so both were skipped.
+## What each trusted helper runs today (2026-12-19)
+The jobs in `SKILL.md` fit these models. The user follows the news and says when a helper gets a better one; don't check for it. When they do: update this table, the place where the model is set, and the "Who does what" table in `SKILL.md` if the new model earns a bigger or smaller job.
 
-The user restricted each provider to one model:
+| Helper | In use | Also offered | Where it is set |
+|---|---|---|---|
+| Antigravity (agy 1.6.1) | Gemini Helium High for questions and code; Helium Low to pass on picture prompts; Nano Banana for the pictures | Helium XHigh; Gemini 4 Hydrogen, Low to XHigh | fixed in `vendors.mjs` (`runAgy`) and `helper.mjs` (`image`) |
+| ChatGPT (codex-cli 0.179.0, free plan) | GPT-6 Luna, high effort: "fast and affordable, for easier tasks", about Haiku level | GPT-5.6 Luna (legacy) | fixed in `~/.codex/config.toml`, so a new model needs a change there |
+| Grok (1.0.92) | Grok 4.6 | Grok 4.5 | Grok's own default, so it moves by itself |
 
-| Alias | Model (hub id) | Provider | Speed | Notes |
-|---|---|---|---|---|
-| `fast` | `qwen3.8-27b` | Groq | ~2s | Clean answers. The default for bulk work; `auto` and `auto:smart` usually land here too |
-| `ultra` | `nemotron-3-ultra-550b` | NVIDIA | ~2s | Big reasoning model. Its reasoning sometimes leaks into the answer, so strip it or ask for "answer only" |
-| `code` | `poolside-laguna-s-2.1` | OpenRouter `:free` | ~2s | Coding model. About 50 requests/day on a zero-balance key |
-| `gemini` | `gemini-flash` (→ gemini-flash-latest) | AI Studio | 50–60s | Slow, close to the hub's 60s upstream timeout, and only about 20 requests/day. Use it only where Gemini matters (SVG). On a timeout or 429, `helper ask` falls back to `auto` unless `--strict` |
+`--model <id>` tries another one for a single run.
 
-- `helper code` with the `auto:smart` route fixed a real bug through Copilot in about 35s; the diff applied cleanly.
-- No image or embedding models are available with these keys. Images go through `helper image` (Nano Banana in Antigravity).
+## What's live in the hub (tested 2026-12-19)
+Keys: AI Studio, Groq, NVIDIA NIM and OpenRouter. The user locked each key to one model, so only that one answers; the rest of the hub's list says "no usable key". Cerebras (needs a card) and Mistral (paid) were skipped.
+
+| Alias | Model | Provider | State on 2026-12-19 |
+|---|---|---|---|
+| `fast`, and where `smart` and `code` end up | `qwen3.8-27b` | Groq | Works, under 1 s. 30 requests/min, 250/day. Got a four-step sum wrong twice when told "number only", right when it could show its work: always let it |
+| `gemini` | `gemini-flash` | AI Studio | Timed out at 60 s, then rate-limited. 20 requests/day |
+| `ultra` | `nemotron-3-ultra-550b` | NVIDIA | Down on NVIDIA's side |
+| none | `poolside-laguna-s-2.1` | OpenRouter | Gone from the catalogue, so this key does nothing now |
+
+**Better picks on the same free keys** (by the hub's own ranking, lower is better; untested, because the keys are locked). The user changes a key's model in the dashboard:
+- NVIDIA: `glm-5.3-flash`, rank 23, 1M context, 40 requests/min. Nemotron Ultra is rank 61.
+- OpenRouter: `nemotron-3.5-super-vl`, rank 50, 1M context, about 50 requests/day.
+- Groq and AI Studio already have their best one (Qwen rank 39, Gemini Flash rank 25). AI Studio also lists Gemini 4 Hydrogen, not ranked yet.
+
+No image or embedding models are available with these keys. Images go through `helper image` (Nano Banana in Antigravity).
 
 ## Gemini 3.8 Flash (alias `gemini`; AI Studio free key via FreeLLMAPI; also in Antigravity as Low/Medium/High)
 - **Good at:**
@@ -41,7 +54,7 @@ The user restricted each provider to one model:
 ## Grok and ChatGPT as reviewers (tested 2026-12-19)
 Both got 35 lines of made-up code with faults planted in the backup, clean-up, refund and sign-in parts.
 - **Grok (default model):** named every planted fault with the right line and cause. 3 min 50 s. Its allowance is thought to be about 1 million tokens a week; 15% was used after this test and a few small ones (the user, 2026-12-19). `helper status` can't show it.
-- **ChatGPT (Codex, free plan):** found the same areas, but only hinted at the wrong time unit that deletes files after 43 minutes instead of 30 days. 48 s. The free plan serves GPT-6 Luna: treat it like Haiku (the user, 2026-12-19).
+- **ChatGPT (Codex, free plan):** found the same areas, but only hinted at the wrong time unit that deletes files after 43 minutes instead of 30 days. 48 s. The free plan serves GPT-6 Luna: treat it like Haiku (the user, 2026-12-19). It may still give first-draft ideas and review plans.
 
 Code reviews stay with Claude all the same (the user, 2026-12-19).
 

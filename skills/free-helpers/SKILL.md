@@ -13,15 +13,15 @@ Whenever a helper was used, the reply says so in one line: which one, and what i
 | Job | Helper | Command |
 |---|---|---|
 | Pictures, concept images, textures | Antigravity (Nano Banana) | `helper image --out <folder> [--name n] [--count 1-4] [--ref picture]... "prompt"` |
-| Outside ideas for a big plan | Antigravity first (the smartest of them), then Grok | `helper ask --agy "…"`, `helper ask --grok "…"` |
-| Review of a big plan | fresh Claude first, then Antigravity; Grok when it is low | `helper ask --agy --file PLAN.md "…"` |
+| Outside ideas for a big plan | Antigravity first (the smartest of them), then Grok; ChatGPT for first-draft ideas | `helper ask --agy "…"`, `helper ask --grok "…"`, `helper ask --codex "…"` |
+| Review of a big plan | fresh Claude first, then Antigravity; Grok or ChatGPT when it is low | `helper ask --agy --file PLAN.md "…"` |
 | From-scratch page, SVG art or prototype | Antigravity. Small: run it. Bigger: write the brief for the user to paste into its own window, where it can run and test what it makes | `helper code --agy "…"`, `helper handoff --copy "…"` |
 | Simple standalone script or tool, rewording, sorting, easy lookups, also with private text | ChatGPT, treated like Haiku | `helper code --codex "…"`, `helper ask --codex "…"` |
 | Bulk text (summarise, classify, convert) | free hub models | several `helper ask --model fast … --out part-N.md` in parallel, then merge |
 
 - **Code reviews are Claude's job,** risky ones included (the rule is in the global `CLAUDE.md`). No helper does them.
 - **Give them jobs that start from an empty folder or a short brief.** Changing a project Claude built means reading all its code first, which eats their allowance.
-- **ChatGPT's free model is about as clever as Haiku:** no planning, no plan reviews, and no facts a decision rests on.
+- **ChatGPT's free model is about as clever as Haiku:** first-draft ideas and plan reviews are fine, but weigh them as Haiku's, and never rest a decision on facts it gives. These roles fit today's models (table in `MODELS.md`); the user says when a better one arrives.
 - **At most two outside helpers per job.**
 - **Pick by what is left:** `helper status` shows the Antigravity and ChatGPT allowances and counts Grok's runs. Lean on one that resets soon with plenty left. When Antigravity is low, keep the rest for planning, because pictures can be made on the Gemini website instead.
 - **Use it before it resets:** when an allowance resets within about two days with plenty left, suggest one useful job for it, from the user's open plans or ideas. Never invent work: briefing and checking a helper costs Claude usage too.
@@ -73,7 +73,7 @@ Aliases live in `~/.claude/helpers/config.json` under `aliases`; the current mod
 - `fast` = Qwen on Groq, for bulk work.
 - `smart` = the hub's `auto:smart` route.
 - `ultra` = Nemotron Ultra.
-- `code` = Poolside on OpenRouter.
+- `code` = the same as `smart`, since its own model was withdrawn.
 - `gemini` = `gemini-flash`, which tracks Google's latest Flash. It is slow (about 1 min) and has about 20 requests a day.
 
 A pinned model that is busy falls back to `auto` (the reply's `answered by` line says so); add `--strict` to stop that.
