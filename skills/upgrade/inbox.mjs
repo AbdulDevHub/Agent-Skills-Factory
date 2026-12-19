@@ -17,6 +17,8 @@ import { dirname, join } from 'node:path'
 const FILE = join(homedir(), '.claude', 'toolbox', 'upgrades.json')
 const KINDS = ['rule', 'memory', 'permission', 'hook', 'skill', 'skill-tweak', 'agent', 'mod', 'boost', 'escalate']
 const DAY = 86_400_000
+// Rows the Toolbox rebuilds itself: many finds, chats or notes in one.
+const isGroup = item => ['digest', 'chats', 'studio'].includes(item.kind)
 // The setup's repos. Saved automatically after each reply: the first two by hooks/save-setup.mjs, the skills by sync-skills.ps1.
 const REPOS = [join('.claude'), join('.claude', 'agents', 'studio'), join('.agents')]
 // Not setup: the inbox itself, and what Claude remembers about projects.
@@ -76,6 +78,7 @@ if (cmd === 'show') {
 } else if (cmd === 'applied' || cmd === 'dropped') {
   const [id, note = '', cause = '', expected = ''] = args
   const item = find(id)
+  if (cmd === 'applied' && item.kind === 'studio') throw new Error(`${id} follows its notes: mark each note with note.ts --sorted instead`)
   // Dropped items are forgotten after 30 days, so one that is already history may not become one.
   if (cmd === 'dropped' && item.status !== 'open' && item.status !== 'snoozed') throw new Error(`${id} is already ${item.declined ? 'turned down' : item.status}${item.status === 'applied' ? ': use failed if it was undone' : ''}`)
   item.status = cmd
@@ -97,7 +100,7 @@ if (cmd === 'show') {
   const [id, what = '', why = ''] = args
   if (!what.trim() || !why.trim()) throw new Error('say what happened and why: failed u3 "what happened" "why"')
   const item = find(id)
-  if (item.kind === 'digest' || item.kind === 'chats') throw new Error(`${id} groups many finds: use dropped`)
+  if (isGroup(item)) throw new Error(`${id} groups many finds: use dropped`)
   Object.assign(item, { status: 'failed', failedMs: Date.now(), failedNote: what, failedWhy: why })
   delete item.rank
   save(inbox)
@@ -105,7 +108,7 @@ if (cmd === 'show') {
 } else if (cmd === 'declined') {
   const [id, why = ''] = args
   const item = find(id)
-  if (item.kind === 'digest' || item.kind === 'chats') throw new Error(`${id} groups many finds: use dropped`)
+  if (isGroup(item)) throw new Error(`${id} groups many finds: use dropped`)
   if (item.status === 'applied') throw new Error(`${id} was applied: use failed if it was undone`)
   Object.assign(item, { status: 'dropped', declined: true, droppedMs: Date.now(), dropReason: why || 'turned down' })
   delete item.rank
@@ -115,7 +118,7 @@ if (cmd === 'show') {
   const words = args.join(' ').toLowerCase().split(/\s+/).filter(Boolean)
   const when = i => (i.status === 'failed' ? i.failedMs : i.status === 'applied' ? i.appliedMs : i.droppedMs) ?? 0
   const past = inbox.items
-    .filter(i => (i.status === 'applied' || i.status === 'failed' || i.declined) && i.kind !== 'digest' && i.kind !== 'chats')
+    .filter(i => (i.status === 'applied' || i.status === 'failed' || i.declined) && !isGroup(i))
     .filter(i => {
       const text = [i.title, i.target, i.detail, i.appliedNote, i.cause, i.expected, i.failedNote, i.failedWhy, i.declined && i.dropReason].join(' ').toLowerCase()
       return words.every(w => text.includes(w))
