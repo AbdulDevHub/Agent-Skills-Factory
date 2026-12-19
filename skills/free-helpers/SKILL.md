@@ -1,6 +1,6 @@
 ---
 name: free-helpers
-description: Hand jobs to other AI models that cost no Claude usage. Trusted helpers - Antigravity (Gemini, and Nano Banana pictures), ChatGPT through Codex, and Grok; free hub models (Groq, NVIDIA, OpenRouter, AI Studio) for bulk text. Use for AI-made pictures and concept images, outside ideas or a review of a big plan, an extra check on risky work, bulky jobs that would need many subagents, when Claude usage is near its cap, when the user says "ask Gemini", "ask ChatGPT", "ask Grok", "make an image" or "use the free helpers", or for Antigravity, Codex, Grok, Copilot, FreeLLMAPI or Ollama setup questions.
+description: Hand jobs to other AI models that cost no Claude usage. Trusted helpers - Antigravity (Gemini, and Nano Banana pictures), ChatGPT through Codex, and Grok; free hub models (Groq, NVIDIA, OpenRouter, AI Studio) for bulk text. Use for AI-made pictures and concept images, outside ideas or a review of a big plan, small from-scratch builds, bulky jobs that would need many subagents, when Claude usage is near its cap, when the user says "ask Gemini", "ask ChatGPT", "ask Grok", "make an image" or "use the free helpers", or for Antigravity, Codex, Grok, Copilot, FreeLLMAPI or Ollama setup questions.
 ---
 
 # Free helpers
@@ -13,14 +13,18 @@ Whenever a helper was used, the reply says so in one line: which one, and what i
 | Job | Helper | Command |
 |---|---|---|
 | Pictures, concept images, textures | Antigravity (Nano Banana) | `helper image --out <folder> [--name n] [--count 1-4] [--ref picture]... "prompt"` |
-| Outside ideas for a big plan | ChatGPT, Grok | `helper ask --codex "…"`, `helper ask --grok "…"` |
-| Review of a big plan | fresh Claude first, then ChatGPT or Grok | `helper ask --codex --file PLAN.md "…"` |
-| Extra check on risky work (data loss, money, logins, graded) | `reviewer-agent` on Opus first, then Grok (takes about 4 minutes); never Antigravity, and never ChatGPT on its free model | `helper ask --grok --file <diff> "…"` |
-| Small coding job | ChatGPT | `helper code --codex "…"` |
+| Outside ideas for a big plan | Antigravity first (the smartest of them), then Grok | `helper ask --agy "…"`, `helper ask --grok "…"` |
+| Review of a big plan | fresh Claude first, then Antigravity; Grok when it is low | `helper ask --agy --file PLAN.md "…"` |
+| From-scratch page, SVG art or prototype | Antigravity. Small: run it. Bigger: write the brief for the user to paste into its own window, where it can run and test what it makes | `helper code --agy "…"`, `helper handoff --copy "…"` |
+| Simple standalone script or tool, rewording, sorting, easy lookups, also with private text | ChatGPT, treated like Haiku | `helper code --codex "…"`, `helper ask --codex "…"` |
 | Bulk text (summarise, classify, convert) | free hub models | several `helper ask --model fast … --out part-N.md` in parallel, then merge |
 
+- **Code reviews are Claude's job,** risky ones included (the rule is in the global `CLAUDE.md`). No helper does them.
+- **Give them jobs that start from an empty folder or a short brief.** Changing a project Claude built means reading all its code first, which eats their allowance.
+- **ChatGPT's free model is about as clever as Haiku:** no planning, no plan reviews, and no facts a decision rests on.
 - **At most two outside helpers per job.**
-- **Pick by what is left:** `helper status` shows the Antigravity and ChatGPT allowances and counts Grok's runs. Lean on one that resets soon with plenty left. Antigravity's allowance is small, so keep it for pictures; use it for anything else only when the user asks for Gemini.
+- **Pick by what is left:** `helper status` shows the Antigravity and ChatGPT allowances and counts Grok's runs. Lean on one that resets soon with plenty left. When Antigravity is low, keep the rest for planning, because pictures can be made on the Gemini website instead.
+- **Use it before it resets:** when an allowance resets within about two days with plenty left, suggest one useful job for it, from the user's open plans or ideas. Never invent work: briefing and checking a helper costs Claude usage too.
 - **If one fails or answers empty** (exit 1), use the next. Don't retry the same one more than once.
 - **Outside ideas:** give the goal and the fixed decisions, never Claude's own take, or they just agree with it. Show only what is new or better, and name the source.
 - **Weigh every answer.** Helpers make things up and miss details; check facts and code before using them.

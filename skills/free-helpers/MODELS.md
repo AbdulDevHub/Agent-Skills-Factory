@@ -36,12 +36,14 @@ The user restricted each provider to one model:
 - **Models (agy 1.6.1, 2026-12-19):** `gemini-helium-*` and `gemini-4-hydrogen-*`, each low, medium, high and xhigh. The helper uses `gemini-helium-high` for questions and code, and `gemini-helium-low` for pictures, where the text model only passes the prompt on.
 - **Quota:** weekly; `helper status` shows it. About 2% a question, 3 to 4% a picture.
 - **Pictures:** Nano Banana, about 55 s each, JPG, 1344x756 for 16:9 and 1024x1024 for square. Good painted and photographic looks.
-- **Use it for:** pictures. Not plan reviews or risky checks: the weekly allowance is too small (the user, 2026-12-19).
+- **Use it for:** pictures, ideas for and reviews of big plans (the user's smartest free model), and things built from scratch. It usually finishes those within its allowance, but runs out fast when it has to change a project Claude built (the user, 2026-12-19).
 
 ## Grok and ChatGPT as reviewers (tested 2026-12-19)
 Both got 35 lines of made-up code with faults planted in the backup, clean-up, refund and sign-in parts.
-- **Grok (default model):** named every planted fault with the right line and cause. 3 min 50 s.
-- **ChatGPT (Codex, free plan):** found the same areas, but only hinted at the wrong time unit that deletes files after 43 minutes instead of 30 days. 48 s.
+- **Grok (default model):** named every planted fault with the right line and cause. 3 min 50 s. Its allowance is thought to be about 1 million tokens a week; 15% was used after this test and a few small ones (the user, 2026-12-19). `helper status` can't show it.
+- **ChatGPT (Codex, free plan):** found the same areas, but only hinted at the wrong time unit that deletes files after 43 minutes instead of 30 days. 48 s. The free plan serves GPT-6 Luna: treat it like Haiku (the user, 2026-12-19).
+
+Code reviews stay with Claude all the same (the user, 2026-12-19).
 
 ## Provider limits
 - **Groq:** fastest, about 30 requests/min.
