@@ -9,7 +9,9 @@
 //   helper code --list | --clean <id>
 //   helper handoff [--file f]... [--inline] [--copy] "task"   prompt file for the user to paste into Antigravity
 //   helper handoff --check <id>
-//   helper models [--check [--force] [--quiet]]               list hub models / weekly new-model watch
+//   helper models [--check [--force] [--quiet] | --check --all]  list hub models / weekly watch for new ones; --all also asks
+//     Antigravity, ChatGPT and Grok (the Toolbox's Scan now runs it). Changes become one row in the Upgrades inbox
+//   helper models --test [id]...                              four small questions to each hub model your keys can use
 //   helper guard [--trusted] <path|->...                      dry-run the privacy guard (untrusted tier unless --trusted)
 //   helper setkey [key]                                       save the hub's unified key (default: from clipboard)
 //   helper status                                             hub, guard, and what is left of each helper's allowance
@@ -22,8 +24,9 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { TESTS, agyIds, codexIds, grokIds, modelChanges } from './models.mjs'
 import {
-  agyArgs, agyRunsToday, allowances, askCodex, askGrok, cleanEnv, copyImages, drop, findImages, grokEnv, grokExe, isPicture, runAgy, scratch,
+  AGY_MODEL, AGY_PICTURE_MODEL, agyArgs, agyRunsToday, allowances, askCodex, askGrok, cleanEnv, copyImages, drop, findImages, grokEnv, grokExe, isPicture, runAgy, scratch,
 } from './vendors.mjs'
 
 const HOME = homedir()
@@ -47,7 +50,6 @@ const DEFAULTS = {
   codeModel: 'auto:smart',
   maxPromptTokens: 100000,
   maxOutputTokens: 8000,
-  watchFamilies: ['gemini', 'gpt-oss', 'deepseek', 'qwen', 'kimi', 'glm', 'llama', 'mistral', 'devstral', 'nemotron'],
 }
 
 const readJson = (file, fallback) => {
@@ -379,9 +381,9 @@ const image = async argv => {
       limits.RULES,
       'When done, reply with one line per picture saying what it shows.',
     ].filter(Boolean).join('\n\n')
-    if (process.env.HELPER_DRY_RUN) return console.log(JSON.stringify(agyArgs({ prompt: task, mode: 'accept-edits', model: flags.model ?? 'gemini-helium-low', timeoutS: 290, settings: 'settings.json' })))
+    if (process.env.HELPER_DRY_RUN) return console.log(JSON.stringify(agyArgs({ prompt: task, mode: 'accept-edits', model: flags.model ?? AGY_PICTURE_MODEL, timeoutS: 290, settings: 'settings.json' })))
     say(`making ${count} picture${count > 1 ? 's' : ''} with Nano Banana…`)
-    run = runAgy({ dir, prompt: task, mode: 'accept-edits', model: flags.model ?? 'gemini-helium-low', timeoutS: 120 + 90 * count, dataDir: DATA, runsToday: agyRunsToday(readLog()) })
+    run = runAgy({ dir, prompt: task, mode: 'accept-edits', model: flags.model ?? AGY_PICTURE_MODEL, timeoutS: 120 + 90 * count, dataDir: DATA, runsToday: agyRunsToday(readLog()) })
     saved = copyImages(findImages(run.conversationId, started), resolve(fixPath(flags.out)), name)
   } finally {
     drop(dir)
@@ -703,61 +705,85 @@ ${prompt}
   log({ cmd: 'handoff', id, files: flags.file.map(f => resolve(f)), task: task.slice(0, 80) })
 }
 
-const version = id => (id.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] ?? '0').split('.').map(Number)
-const cmpVersion = (a, b) => (a[0] - b[0]) || ((a[1] ?? 0) - (b[1] ?? 0))
-const NOT_CHAT = /image|embed|tts|audio|live|vision-only|guard|rerank/i
+// What each trusted helper offers. Listing models is free; a helper that can't answer is left out.
+const trustedModels = () => {
+  const list = (cmd, env) => spawnSync(cmd, ['models'], { encoding: 'utf8', windowsHide: true, timeout: 60000, env: cleanEnv(env), stdio: ['ignore', 'pipe', 'pipe'] }).stdout ?? ''
+  const codexHome = process.env.CODEX_HOME || join(HOME, '.codex')
+  return { agy: agyIds(list('agy')), grok: grokIds(list(grokExe(), grokEnv())), codex: codexIds(readJson(join(codexHome, 'models_cache.json'), null)) }
+}
+const modelsInUse = () => {
+  const codexToml = join(process.env.CODEX_HOME || join(HOME, '.codex'), 'config.toml')
+  const codex = existsSync(codexToml) ? readFileSync(codexToml, 'utf8').match(/^model\s*=\s*"([^"]+)"/m)?.[1] : undefined
+  return {
+    hub: [...new Set(Object.entries(cfg.aliases).filter(([name, id]) => name !== 'embed' && !id.startsWith('auto')).map(([, id]) => id))],
+    agy: [AGY_MODEL, AGY_PICTURE_MODEL],
+    codex: codex ? [codex] : [],
+  }
+}
 
+const ROW = 'Update the Helper Models'
 const checkModels = async flags => {
   const quiet = msg => flags.quiet || say(msg)
   const state = readJson(STATE, {})
-  if (!flags.force && Date.now() - (state.lastModelCheckMs ?? 0) < WEEK_MS) return quiet('checked less than a week ago')
-  const base = await findHub()
-  if (!base) return quiet('hub not running; will try next session')
-  // Only models the user's keys can actually serve; the hub also lists its whole catalog.
-  const ids = (await hubFetch(base, '/models')).json.data.filter(m => m.available !== false).map(m => m.id)
-  const snap = readJson(SNAPSHOT, null)
-  const saveSnapshot = () => {
-    writeJson(SNAPSHOT, { savedMs: Date.now(), ids })
-    writeJson(STATE, { ...state, lastModelCheckMs: Date.now() })
+  if (!flags.force && !flags.all && Date.now() - (state.lastModelCheckMs ?? 0) < WEEK_MS) return quiet('checked less than a week ago')
+  const base = flags.all ? await ensureHub().catch(() => null) : await findHub()
+  if (!base && !flags.all) return quiet('hub not running; will try next session')
+  // Only models the user's keys can serve; the hub also lists its whole catalog.
+  const hub = base ? (await hubFetch(base, '/models')).json.data.filter(m => m.available !== false).map(m => m.id) : undefined
+  const now = TESTING && process.env.HELPER_MODELS ? JSON.parse(process.env.HELPER_MODELS) : { hub, ...(flags.all ? trustedModels() : {}) }
+  const { ids, savedMs, ...before } = readJson(SNAPSHOT, {})
+  if (ids) before.hub ??= ids // the file from before 2026-12-19
+  // One that is gone is named once, so a row the user drops doesn't come back with every scan.
+  const inUse = modelsInUse()
+  const isGone = ([source, id]) => now[source]?.length && !now[source].includes(id)
+  const told = state.toldGone ?? []
+  const changes = modelChanges(now, before, Object.fromEntries(Object.entries(inUse).map(([source, list]) => [source, list.filter(id => !told.includes(id))])))
+  let note = changes.length ? 'helper models changed' : ''
+  if (changes.length) {
+    const waiting = JSON.parse(execFileSync(process.execPath, [INBOX, 'show'], { encoding: 'utf8' })).some(i => i.title === ROW)
+    if (waiting) note = 'helper model changes still waiting'
+    else {
+      execFileSync(process.execPath, [INBOX, 'add', JSON.stringify([{
+        kind: 'skill-tweak',
+        title: ROW,
+        detail: `${changes.join('. ')}. Follow "New models" in the free-helpers skill: test, then propose the best setup.`.slice(0, 600),
+        target: '~/.claude/skills/free-helpers/MODELS.md',
+      }]), HOME], { stdio: 'pipe' })
+    }
   }
-  if (!snap) {
-    saveSnapshot()
-    return quiet(`baseline saved (${ids.length} models)`)
+  // Saved only after the inbox has the row, so a failed add is tried again. While an older row still waits,
+  // nothing is saved either, so what is new since then gets its own row later.
+  if (!note.endsWith('waiting')) writeJson(SNAPSHOT, { savedMs: Date.now(), ...before, ...Object.fromEntries(Object.entries(now).filter(([, list]) => list?.length)) })
+  const gone = Object.entries(inUse).flatMap(([source, list]) => list.map(id => [source, id])).filter(([source, id]) => isGone([source, id]) || (told.includes(id) && !now[source]?.length)).map(([, id]) => id)
+  writeJson(STATE, { ...state, lastModelCheckMs: Date.now(), ...(note.endsWith('waiting') ? {} : { toldGone: gone }) })
+  if (flags.all) console.log(note) // one line for the Toolbox; empty when there is nothing to say
+  changes.forEach(c => quiet(c))
+  if (!changes.length) quiet('no changes')
+}
+
+const testModels = async wanted => {
+  const base = await ensureHub()
+  const ready = (await hubFetch(base, '/models')).json.data.filter(m => m.execution_status === 'ready').map(m => m.id)
+  for (const model of wanted.length ? wanted : ready) {
+    const results = []
+    for (const [name, { ask, ok }] of Object.entries(TESTS)) {
+      const started = Date.now()
+      let result
+      try {
+        const { json } = await hubFetch(base, '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(200000), body: JSON.stringify({ model, max_tokens: 6000, messages: [{ role: 'user', content: ask }] }) })
+        result = ok(json.choices?.[0]?.message?.content ?? '') ? 'right' : 'WRONG'
+      } catch (err) {
+        result = `no answer (${err.message.match(/→ (\d+)/)?.[1] ?? err.name})`
+      }
+      results.push(`${name} ${result} ${Math.round((Date.now() - started) / 1000)}s`)
+    }
+    console.log(`${model}: ${results.join(' · ')}`)
   }
-  const fresh = ids.filter(id => !snap.ids.includes(id) && !NOT_CHAT.test(id))
-  const current = cfg.aliases.gemini
-  // Compare against the newest Gemini already seen (the alias may be a moving name like gemini-flash).
-  const seen = snap.ids.filter(id => /gemini-\d/.test(id) && !NOT_CHAT.test(id)).map(version)
-  const newest = [version(current), ...seen].sort((a, b) => cmpVersion(b, a))[0]
-  const gemini = fresh.filter(id => /gemini-\d/.test(id) && cmpVersion(version(id), newest) >= 0)
-  const families = cfg.watchFamilies.filter(f => f !== 'gemini')
-  const others = fresh.filter(id => !gemini.includes(id) && families.some(f => id.toLowerCase().includes(f))).slice(0, 8)
-  const items = []
-  if (gemini.length) {
-    const best = [...gemini].sort((a, b) => cmpVersion(version(b), version(a)))[0].split('/').pop()
-    items.push({
-      kind: 'skill-tweak',
-      title: `Research new model ${best}`.slice(0, 40),
-      detail: `FreeLLMAPI now lists ${gemini.join(', ')} (current gemini alias: ${current}). Research what it is better at, update free-helpers MODELS.md and the gemini alias. Also check Antigravity's own model list.`.slice(0, 300),
-      target: '~/.claude/skills/free-helpers/MODELS.md',
-    })
-  }
-  if (others.length) {
-    items.push({
-      kind: 'skill-tweak',
-      title: `Research ${others.length} new free model${others.length > 1 ? 's' : ''}`,
-      detail: `New in FreeLLMAPI: ${others.join(', ')}. Check whether any beats the current smart/fast picks; update free-helpers MODELS.md and aliases.`.slice(0, 300),
-      target: '~/.claude/skills/free-helpers/MODELS.md',
-    })
-  }
-  // Snapshot only after the inbox has the items, so a failed add is retried next week.
-  if (items.length) execFileSync(process.execPath, [INBOX, 'add', JSON.stringify(items), HOME], { stdio: 'pipe' })
-  saveSnapshot()
-  quiet(`${fresh.length} new models; ${items.length} inbox item(s)`)
 }
 
 const models = async argv => {
-  const { flags } = parse(argv, [])
+  const { flags, rest } = parse(argv, [])
+  if (flags.test) return testModels(rest)
   if (flags.check) {
     try {
       await checkModels(flags)

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { agyIds, codexIds, grokIds, modelChanges, TESTS } from './models.mjs'
 import { agySettings, copyImages, findImages, hideEmails, parseAgy, refusals, runAgy, writeDenies } from './vendors.mjs'
 
 const HELPER = join(dirname(fileURLToPath(import.meta.url)), 'helper.mjs')
@@ -143,4 +144,49 @@ test('pictures: found in the conversation and its subagents, old ones skipped, n
   const saved = copyImages(found, join(dir, 'out'), 'cat')
   assert.equal(saved.length, 2)
   assert.equal(readFileSync(join(dir, 'out', 'cat-1.jpg'), 'utf8'), 'keep')
+})
+
+test('models: new ones and ones in use that are gone are named; a first look or a failed one says nothing', () => {
+  const before = { hub: ['a', 'b'], agy: ['x'] }
+  const inUse = { hub: ['b'], agy: ['x'], grok: ['g1'] }
+  assert.deepEqual(modelChanges({ hub: ['a', 'c', 'tts-1', 'auto'], agy: ['x', 'y'] }, before, inUse), ['Free hub: in use but gone: b', 'Free hub: new: c', 'Antigravity: new: y'])
+  assert.deepEqual(modelChanges({ hub: ['a', 'b'], agy: [], grok: ['g1'], codex: ['new'] }, before, inUse), [])
+  assert.deepEqual(agyIds('Fetching available models...\ngemini-x-high\tGemini X (High)\n'), ['gemini-x-high'])
+  assert.deepEqual(grokIds('Default model: g-2\n\nAvailable models:\n  * g-2 (default)\n  - g-1\n'), ['g-2', 'g-1'])
+  assert.deepEqual(codexIds({ models: [{ slug: 'm', visibility: 'list' }, { slug: 'h', visibility: 'hide' }] }), ['m'])
+})
+
+test('models --check --all: one inbox row, not repeated while it waits, and nothing lost meanwhile', () => {
+  const data = join(dir, 'models-data')
+  mkdirSync(data, { recursive: true })
+  const rows = join(data, 'rows.json')
+  writeFileSync(rows, '[]')
+  const inbox = join(data, 'inbox.mjs')
+  writeFileSync(inbox, `import { readFileSync, writeFileSync } from 'node:fs'
+const f = ${JSON.stringify(rows)}, [cmd, json] = process.argv.slice(2), now = JSON.parse(readFileSync(f, 'utf8'))
+if (cmd === 'show') console.log(JSON.stringify(now)); else writeFileSync(f, JSON.stringify([...now, ...JSON.parse(json)]))`)
+  // An address where no hub answers and no app to start, so only the planted lists are read.
+  writeFileSync(join(data, 'config.json'), JSON.stringify({ hubUrl: 'http://127.0.0.1:9/v1', hubKey: 'k', hubApp: join(data, 'none.exe'), aliases: { smart: 'b', fast: 'b', gemini: 'b' } }))
+  const check = models => helper(['models', '--check', '--all', '--quiet'], { HELPER_DATA: data, HELPER_INBOX: inbox, HELPER_MODELS: JSON.stringify(models) })
+  const titles = () => JSON.parse(readFileSync(rows, 'utf8'))
+  assert.equal(check({ hub: ['a', 'b'] }).stdout.trim(), '')
+  assert.equal(titles().length, 0)
+  assert.match(check({ hub: ['a', 'b', 'c'] }).stdout, /changed/)
+  assert.match(titles()[0].detail, /new: c/)
+  assert.match(check({ hub: ['a', 'b', 'c', 'd'] }).stdout, /still waiting/)
+  assert.equal(titles().length, 1)
+  writeFileSync(rows, '[]') // handled
+  assert.match(check({ hub: ['a', 'b', 'c', 'd'] }).stdout, /changed/)
+  assert.match(titles()[0].detail, /new: d\./)
+  // One in use that is gone is named once, and again only if it came back and left again.
+  for (const [list, said] of [[['a'], /changed/], [['a'], /^\s*$/], [['a', 'b'], /changed/], [['a'], /changed/]]) {
+    writeFileSync(rows, '[]')
+    assert.match(check({ hub: list }).stdout, said)
+  }
+})
+
+test('models: the fixed test questions accept the right answer only', () => {
+  assert.ok(TESTS.sum.ok('20-12-5+2.5\n$5.50') && !TESTS.sum.ok('15.50'))
+  assert.ok(TESTS.code.ok('`1-10-2-3-4 3`\n\nbecause') && !TESTS.code.ok('1-10-2-3-4-4'))
+  assert.ok(TESTS.json.ok('["bug","idea","praise","idea","bug"]') && !TESTS.json.ok('bug, idea'))
 })

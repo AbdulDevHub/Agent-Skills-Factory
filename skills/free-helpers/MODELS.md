@@ -4,11 +4,11 @@ Update this file when a "Research new model …" upgrade item is applied. Keep e
 Last reviewed: 2026-12-19.
 
 ## What each trusted helper runs today (2026-12-19)
-The jobs in `SKILL.md` fit these models. The user follows the news and says when a helper gets a better one; don't check for it. When they do: update this table, the place where the model is set, and the "Who does what" table in `SKILL.md` if the new model earns a bigger or smaller job.
+The jobs in `SKILL.md` fit these models. The user follows the news and says when a helper gets a better one, and the Toolbox's Scan now compares the lists. Don't check at other times. When one changes, follow "New models" in `SKILL.md`.
 
 | Helper | In use | Also offered | Where it is set |
 |---|---|---|---|
-| Antigravity (agy 1.6.1) | Gemini Helium High for questions and code; Helium Low to pass on picture prompts; Nano Banana for the pictures | Helium XHigh; Gemini 4 Hydrogen, Low to XHigh | fixed in `vendors.mjs` (`runAgy`) and `helper.mjs` (`image`) |
+| Antigravity (agy 1.6.1) | Gemini Helium High for questions and code; Helium Low to pass on picture prompts; Nano Banana for the pictures | Helium XHigh; Gemini 4 Hydrogen, Low to XHigh | `AGY_MODEL` and `AGY_PICTURE_MODEL` at the top of `vendors.mjs` |
 | ChatGPT (codex-cli 0.179.0, free plan) | GPT-6 Luna, high effort: "fast and affordable, for easier tasks", about Haiku level | GPT-5.6 Luna (legacy) | fixed in `~/.codex/config.toml`, so a new model needs a change there |
 | Grok (1.0.92) | Grok 4.6 | Grok 4.5 | Grok's own default, so it moves by itself |
 
@@ -17,7 +17,7 @@ The jobs in `SKILL.md` fit these models. The user follows the news and says when
 ## What's live in the hub (tested 2026-12-19)
 Keys: AI Studio, Groq, NVIDIA NIM and OpenRouter. The user limits each key to the models below (dashboard → Keys); the rest of the hub's list says "no usable key". Cerebras (needs a card) and Mistral (paid) were skipped.
 
-Each model got the same four small tests: a four-step sum, reading tricky JavaScript, finding two planted data-loss bugs, and sorting five lines into strict JSON.
+Each model got the same four small tests (`helper models --test` repeats them): a four-step sum, reading tricky JavaScript, finding two planted data-loss bugs, and sorting five lines into strict JSON.
 
 | Alias | Model | Provider | Result on 2026-12-19 |
 |---|---|---|---|
@@ -27,7 +27,6 @@ Each model got the same four small tests: a four-step sum, reading tricky JavaSc
 | `gemini` | `gemini-flash` | AI Studio | Unreliable: 2 of 4 tries answered, after about 30 s; the others timed out or hit "high demand". 20 requests/day |
 | none | `gemini-4-hydrogen` | AI Studio | No answer in three tries. Antigravity has this model too, so use it there |
 
-- `poolside-laguna-s-2.1` is still ticked on the OpenRouter key but was withdrawn; harmless.
 - A model that fails falls back to `auto`, which is usually Qwen: check the `answered by` line.
 - No image or embedding models are available with these keys. Images go through `helper image` (Nano Banana in Antigravity).
 

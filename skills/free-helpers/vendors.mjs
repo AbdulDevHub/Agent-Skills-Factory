@@ -12,6 +12,8 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 
 const HOME = homedir()
 const DAY_MS = 24 * 3600 * 1000
+export const AGY_MODEL = 'gemini-helium-high' // questions and code
+export const AGY_PICTURE_MODEL = 'gemini-helium-low' // only passes the prompt on to Nano Banana
 const AGY_DAILY_LIMIT = 20 // a brake on accidental loops; a normal day is under 10
 const BRAIN = join(HOME, '.gemini', 'antigravity-cli', 'brain')
 const IMAGE = /\.(jpe?g|png|webp)$/i
@@ -111,7 +113,7 @@ export const agyArgs = ({ prompt, mode, model, timeoutS, settings }) => [
   '--sandbox', '--settings', settings,
 ]
 
-export const runAgy = ({ dir, prompt, mode = 'plan', model = 'gemini-helium-high', timeoutS = 290, dataDir, runsToday = 0 }) => {
+export const runAgy = ({ dir, prompt, mode = 'plan', model = AGY_MODEL, timeoutS = 290, dataDir, runsToday = 0 }) => {
   let text = prompt
   if (prompt.length > MAX_ARG) {
     writeFileSync(join(dir, 'PROMPT.md'), prompt)
