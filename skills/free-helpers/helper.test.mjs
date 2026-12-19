@@ -80,6 +80,8 @@ test('Antigravity settings deny MCP and browser tools, every command, and secret
   mkdirSync(copy, { recursive: true })
   file('runs/other/a.txt', 'x')
   const mine = `write_file(${copy.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '')})`
+  assert.ok(writeDenies(copy).some(r => r.endsWith('/.gemini/antigravity-cli/settings.json)')))
+  assert.ok(!writeDenies(copy).some(r => /\.gemini(\/antigravity-cli(\/brain)?)?\)$/.test(r)))
   symlinkSync(dir, join(dir, 'runs', 'link-to-parent'), 'junction')
   const rules = writeDenies(copy)
   assert.ok(!rules.some(r => /link-to-parent|Documents and Settings/.test(r)))
@@ -96,6 +98,8 @@ test('Antigravity: a second run and a loop are refused before it starts', () => 
   assert.throws(() => runAgy({ dir, prompt: 'x', dataDir }), /already running/)
   assert.throws(() => runAgy({ dir, prompt: 'x', dataDir, runsToday: 20 }), /loop/)
   assert.ok(existsSync(join(dataDir, 'agy.lock')))
+  writeFileSync(join(dataDir, 'agy.lock'), '')
+  assert.throws(() => runAgy({ dir, prompt: 'x', dataDir }), /already running/)
 })
 
 test('Antigravity answers: refused actions, cut-off answers and errors are reported, emails hidden', () => {

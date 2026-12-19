@@ -37,7 +37,7 @@ export const drop = dir => rmSync(dir, { recursive: true, force: true, maxRetrie
 // Only deny rules hold in a headless run: tested 2026-12-19, commands missing from an allow list ran anyway, and could read
 // files outside the copy. So every command is denied, in code runs too, and Claude runs the tests itself.
 // The same goes for writing: allowNonWorkspaceAccess didn't stop a new file outside the folder, so everything beside the
-// folder, at each level up to the drive, is denied by name. Its own data folder (.gemini) stays writable: pictures land there.
+// folder, at each level up to the drive, is denied by name. In its own folder (.gemini) only the place where pictures land stays writable, not the user's settings.
 const rulePath = p => p.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '')
 // A link that leads to a parent of the folder ("C:/Documents and Settings" is C:/Users) is skipped: agy follows links, so
 // denying it would deny the folder too.
@@ -61,6 +61,9 @@ export const writeDenies = dir => {
       if (beside !== here && beside !== join(HOME, '.gemini') && !/[()$]/.test(n) && !leadsHere(beside)) rules.push(`write_file(${rulePath(beside)})`)
     }
   }
+  const own = join(HOME, '.gemini')
+  for (const n of existsSync(own) ? readdirSync(own) : []) if (n !== 'antigravity-cli') rules.push(`write_file(${rulePath(join(own, n))})`)
+  rules.push(`write_file(${rulePath(join(own, 'antigravity-cli', 'settings.json'))})`)
   return rules
 }
 export const agySettings = dir => JSON.stringify({
@@ -94,7 +97,9 @@ const agyLock = (dataDir, runsToday) => {
   try {
     take()
   } catch {
-    if (alive(Number(readFileSync(lock, 'utf8')))) throw new Error('Antigravity is already running for another job; wait for it, never run two at once')
+    const pid = Number(readFileSync(lock, 'utf8'))
+    const justMade = !pid && Date.now() - statSync(lock).mtimeMs < 60000 // created, number not written yet
+    if (justMade || alive(pid)) throw new Error('Antigravity is already running for another job; wait for it, never run two at once')
     drop(lock) // its helper was killed
     take()
   }
