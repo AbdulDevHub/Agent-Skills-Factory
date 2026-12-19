@@ -1,7 +1,7 @@
 # What each free model is good for
 
 Update this file when a "Research new model …" upgrade item is applied. Keep each entry short and give its source.
-Last reviewed: 2026-10-30.
+Last reviewed: 2026-10-30 (Antigravity: 2026-12-19).
 
 ## What's live in the hub (tested 2026-10-30)
 Keys added: AI Studio, Groq, NVIDIA NIM and OpenRouter. Cerebras needs a credit card and Mistral costs money, so both were skipped.
@@ -16,7 +16,7 @@ The user restricted each provider to one model:
 | `gemini` | `gemini-flash` (→ gemini-flash-latest) | AI Studio | 50–60s | Slow, close to the hub's 60s upstream timeout, and only about 20 requests/day. Use it only where Gemini matters (SVG). On a timeout or 429, `helper ask` falls back to `auto` unless `--strict` |
 
 - `helper code` with the `auto:smart` route fixed a real bug through Copilot in about 35s; the diff applied cleanly.
-- No image or embedding models are available with these keys. Images go through `helper handoff` to Antigravity (Nano Banana).
+- No image or embedding models are available with these keys. Images go through `helper image` (Nano Banana in Antigravity).
 
 ## Gemini 3.8 Flash (alias `gemini`; AI Studio free key via FreeLLMAPI; also in Antigravity as Low/Medium/High)
 - **Good at:**
@@ -28,14 +28,15 @@ The user restricted each provider to one model:
   - It hallucinates, uses a lot of tokens at high effort, and its output needs polish.
 - **Free limits:**
   - AI Studio key: about 20 requests/day and 5/min for 3.8 Flash (check the AI Studio console). Save it for jobs where Gemini matters.
-  - Antigravity's weekly quota is much bigger, but it is only reachable through a handoff.
-- **Images:** Nano Banana (Gemini image) works in Antigravity, so use a handoff that asks it to generate images. The hub has no image model for the AI Studio free key (checked 2026-10-30).
+  - Antigravity's weekly quota is separate and reached with `helper ask --agy`.
+- **Images:** Nano Banana (Gemini image) works in Antigravity: `helper image`. The hub has no image model for the AI Studio free key (checked 2026-10-30).
 - **Sources:** [DataCamp](https://www.datacamp.com/blog/gemini-3-8-flash-cyber), [Google Cloud guide](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-3-8-flash), [302.AI review](https://medium.com/@302.AI/gemini-3-8-flash-review-googles-smartest-flash-yet-eea96b31e076), [HN thread](https://news.ycombinator.com/item?id=49537553), [free-tier thread](https://discuss.ai.google.dev/t/gemini-3-8-flash-free-tier-20-rpd-is-too-limited-for-practical-evaluation/180609)
 
-## Antigravity free plan (handoff only)
-- **Models:** Gemini 3.8 Flash (low/medium/high), Claude Sonnet 4.6, Claude Opus 4.6 (thinking) and GPT-OSS 120B. One review says the Claude 4.6 models are free only until about Nov 2.
-- **Quota:** resets weekly.
-- **Use it for:** big jobs where a long agent run is fine, image generation, and a free extra Claude opinion.
+## Antigravity free plan (`helper image`, `helper ask --agy`, `helper code --agy`)
+- **Models (agy 1.6.1, 2026-12-19):** `gemini-helium-*` and `gemini-4-hydrogen-*`, each low, medium, high and xhigh. The helper uses `gemini-helium-high` for questions and code, and `gemini-helium-low` for pictures, where the text model only passes the prompt on.
+- **Quota:** weekly; `helper status` shows it. About 2% a run.
+- **Pictures:** Nano Banana, about 55 s each, JPG, 1344x756 for 16:9 and 1024x1024 for square. Good painted and photographic looks.
+- **Use it for:** pictures, the biggest plans, checks on risky work.
 
 ## Provider limits
 - **Groq:** fastest, about 30 requests/min.
@@ -48,6 +49,6 @@ The user restricted each provider to one model:
 - **Sources:** [FreeLLMAPI catalogue](https://freellmapi.co/models.html), [awesome-freellm-apis](https://github.com/open-free-llm-api/awesome-freellm-apis), [toolhalla guide](https://toolhalla.ai/blog/best-free-ai-apis-2026)
 
 ## Rules of thumb
-- **SVG, icons and animations:** ask Gemini first, then Claude reviews and fixes.
+- **SVG, icons and animations:** ask Gemini first (`helper ask --agy`), then Claude reviews and fixes.
 - **Bulk text work:** use `fast`. **Reasoning or review:** use `smart`.
 - **Real code that matters:** Claude writes it. Helpers are for drafts, boilerplate and second opinions.

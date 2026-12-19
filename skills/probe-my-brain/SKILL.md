@@ -42,7 +42,7 @@ Probe My Brain progress:
 - [ ] 4 Approach chosen
 - [ ] 5 Decisions grilled
 - [ ] 6 Blueprint ready
-- [ ] 7 Plan written, checked and approved
+- [ ] 7 Plan written, checked, reviewed if big, and approved
 ```
 
 **Step 1. Homework.** Read the request, then the relevant code, docs, `AGENTS.md`, `context/` files and recent commits. Build a picture of what exists and what is being asked. If the request is small and already clear, say so and offer to say "Blueprint ready" and go straight to a short plan (Step 7). Done when you can state what exists, what is wanted and the biggest open question.
@@ -65,7 +65,7 @@ Use the corrected meanings from then on. Done when the user confirms or corrects
 
 Pair the suggestion with an outside check, such as a test, a metric or real data, that would prove it worked. The user can take it, change it or drop it. If they say "think bigger" or "be ambitious", or the idea clearly deserves more, open [references/ambition.md](references/ambition.md) and run the full pass. Done when the user has reacted to the suggestion.
 
-**Step 4. Approaches.** Offer 2 or 3 concrete ways to build it, each with its main trade-off, and recommend one with the reason. Skip this when only one sensible approach exists, and say why. For visual work (3D, animated backgrounds, film shots, hero images), name the tool that makes the visuals in each approach, using `~/.claude/reference/visual-craft.md`; when no tool clearly wins, offer that guide's bake-off (one quick test image from each) so the user can pick by eye. Done when the user picks one.
+**Step 4. Approaches.** For a big plan, get outside ideas first: settle your own approaches, then ask up to two helpers (`free-helpers` skill, usually ChatGPT and Grok) how they would reach the goal. Give them the goal and the user's fixed decisions, never your own take, or they just agree with it. Don't ask the user first. Add only what is new or better, and name its source; if nothing is, say so in one line. Offer 2 or 3 concrete ways to build it, each with its main trade-off, and recommend one with the reason. Skip this when only one sensible approach exists, and say why. For visual work (3D, animated backgrounds, film shots, hero images), name the tool that makes the visuals in each approach, using `~/.claude/reference/visual-craft.md`; when no tool clearly wins, offer that guide's bake-off (one quick test image from each) so the user can pick by eye. For a big 3D model or a website's main visual, start with about four concept pictures (same guide, "Concept Pictures First"). Done when the user picks one.
 
 **Step 5. Grill the decisions.** Walk the decision tree, highest impact first: the decision that affects the most later work comes first. Ask only about decisions that change what gets built. Leave details that can be settled while coding. For each one:
 
@@ -111,7 +111,14 @@ If the work covers several independent parts, split it into separate plans, each
 - Are names and paths consistent across steps?
 - Is the length in proportion to the work?
 
-Fix what fails. If a gap comes from an unsettled decision, return to Step 5. In plan mode, write the plan to the plan file and request approval the way plan mode does. Otherwise, show it in chat and wait for an explicit yes. For a new project, offer to run `/setup-agent-context` afterwards so the plan lands in `context/BUILD_PLAN.md`. Done when the user approves. If they ask for changes, return to the step their change touches.
+Fix what fails. If a gap comes from an unsettled decision, return to Step 5.
+
+Then have a big plan reviewed from outside, once, before the user sees it. Small plans skip this.
+- **Who:** a fresh Claude (a general agent without this conversation), plus ChatGPT when its allowance permits. Antigravity joins only for the biggest or riskiest plans. At most two outside helpers for the whole plan, ideas included, unless it is that risky.
+- **What they get:** the plan, the goal and the user's fixed decisions, not your reasoning. Ask what will fail, what is missing and what is not worth doing.
+- **What you do:** check each point in the files, fix the plan, and show the user at most 3 points that need their view.
+
+In plan mode, write the plan to the plan file and request approval the way plan mode does. Otherwise, show it in chat and wait for an explicit yes. For a new project, offer to run `/setup-agent-context` afterwards so the plan lands in `context/BUILD_PLAN.md`. Done when the user approves. If they ask for changes, return to the step their change touches.
 
 ## Resources
 

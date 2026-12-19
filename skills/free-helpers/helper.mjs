@@ -1,23 +1,28 @@
 // Hands jobs to free models through the FreeLLMAPI hub, behind a privacy guard. Data lives in ~/.claude/helpers.
 //   helper ask [--model smart|fast|gemini|<id>] [--file f]... [--system s] [--out f] [--strict] "prompt"   ("-" reads stdin)
 //     a pinned model that is rate-limited or failing falls back to "auto" unless --strict
-//   helper code [--model <id>] [--gh|--grok|--codex] "task"  a coding agent edits a history-free copy of HEAD, prints a diff
-//     untrusted (free hub models via Copilot, --grok): file tools only; trusted (--codex, --gh): web, skills, MCPs, commands
+//   helper ask --agy|--codex|--grok [--file f]... "prompt"     the same, answered by a trusted helper (Antigravity, ChatGPT, Grok)
+//   helper image --out <folder> [--name n] [--count 1-4] [--ref picture]... "prompt"   Nano Banana pictures through Antigravity
+//   helper code [--model <id>] [--gh|--grok|--codex|--agy] "task"  a coding agent edits a history-free copy of HEAD, prints a diff
+//     untrusted (free hub models via Copilot) and --grok: file tools only; --codex, --gh: web, skills, MCPs, commands; --agy: web, commands
 //   helper code --list | --clean <id>
 //   helper handoff [--file f]... [--inline] [--copy] "task"   prompt file for the user to paste into Antigravity
 //   helper handoff --check <id>
 //   helper models [--check [--force] [--quiet]]               list hub models / weekly new-model watch
 //   helper guard [--trusted] <path|->...                      dry-run the privacy guard (untrusted tier unless --trusted)
 //   helper setkey [key]                                       save the hub's unified key (default: from clipboard)
-//   helper status
+//   helper status                                             hub, guard, and what is left of each helper's allowance
 // A lone "--" ends the flags, so a prompt may start with "--".
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import {
-  appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync,
+  appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
+import {
+  agyArgs, agyRunsToday, allowances, askCodex, askGrok, cleanEnv, copyImages, drop, findImages, grokEnv, grokExe, runAgy, scratch,
+} from './vendors.mjs'
 
 const HOME = homedir()
 const TESTING = process.env.HELPER_TEST === '1'
@@ -68,6 +73,18 @@ const log = entry => {
   appendFileSync(join(DATA, 'log.jsonl'), `${JSON.stringify({ ts: new Date().toISOString(), cwd: process.cwd(), ...entry })}\n`)
 }
 
+const readLog = () => {
+  const file = join(DATA, 'log.jsonl')
+  return (existsSync(file) ? readFileSync(file, 'utf8').split('\n') : []).filter(Boolean).map(readJsonLine).filter(Boolean)
+}
+const readJsonLine = line => {
+  try {
+    return JSON.parse(line)
+  } catch {
+    return null
+  }
+}
+
 // ---------- privacy guard ----------
 
 // "~/x" and Git Bash's "/c/x" both become real Windows paths.
@@ -80,7 +97,7 @@ const norm = p => resolve(fixPath(p)).replace(/\\/g, '/').toLowerCase()
 const globRe = g => g.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '[^/]*')
 
 // Missing blocklist = guard refuses everything (fails closed).
-// Lines after "[untrusted-only]" apply only to untrusted helpers; trusted helpers (Codex, Copilot --gh, Antigravity handoff)
+// Lines after "[untrusted-only]" apply only to untrusted helpers; trusted helpers (Codex, Copilot --gh, Antigravity, Grok)
 // get the entries before it (secrets, keys, the user's email) and the .no-free-helpers marker.
 // An unknown [section] also fails closed (the guard refuses everything) instead of crashing every command.
 const loadBlocklist = trusted => {
@@ -275,6 +292,7 @@ const parse = (argv, valueFlags) => {
     const value = argv[++i]
     if (value === undefined) fail(`--${name} needs a value`)
     if (name === 'file') flags.file.push(value)
+    else if (name === 'ref') (flags.refs ??= []).push(value)
     else flags[name] = value
   }
   return { flags, rest }
@@ -286,14 +304,91 @@ const promptFrom = rest => {
 
 // ---------- commands ----------
 
+const pickVendor = (flags, names) => {
+  const picked = names.filter(n => flags[n])
+  if (picked.length > 1) fail(`pick one of ${names.map(n => `--${n}`).join(', ')}`)
+  if (flags.model !== undefined && !/^[\w.:/-]+$/.test(String(flags.model))) fail(`invalid --model "${flags.model}"`)
+  return picked[0]
+}
+
+// A trusted helper answers from an empty folder. An empty or failed answer exits 1, so Claude moves on to the next helper.
+const askVendor = ({ vendor, flags, prompt, text }) => {
+  const rules = 'Answer in your reply only. Do not create or change files and do not run commands.'
+  const full = `${text}\n\n${rules}`
+  if (process.env.HELPER_DRY_RUN) return console.log(JSON.stringify({ vendor, chars: full.length }))
+  const dir = scratch(vendor)
+  let run
+  try {
+    say(`asking ${vendor}…`)
+    if (vendor === 'agy') run = runAgy({ dir, prompt: full, model: flags.model, dataDir: DATA, runsToday: agyRunsToday(readLog()) })
+    else run = (vendor === 'codex' ? askCodex : askGrok)({ dir, prompt: full, model: flags.model })
+  } finally {
+    drop(dir)
+  }
+  log({ cmd: 'ask', [vendor]: true, servedBy: run.servedBy, exit: run.status, files: flags.file.map(f => resolve(f)), inChars: full.length, outChars: run.answer.length, task: prompt.slice(0, 80) })
+  if (run.denied.length) say(`denied actions: ${JSON.stringify(run.denied).slice(0, 600)}`)
+  if (run.error || !run.answer) {
+    if (run.answer) process.stdout.write(`${run.answer}\n`)
+    fail(`${vendor} ${run.error ? `failed: ${run.error}` : 'gave an empty answer'}; use the next helper`)
+  }
+  if (flags.out) writeFileSync(fixPath(flags.out), `${run.answer}\n`)
+  else process.stdout.write(`${run.answer}\n`)
+  say(`answered by ${run.servedBy}${flags.out ? ` → ${flags.out}` : ''}`)
+}
+
+// Nano Banana pictures. Several at once in one run cost about as much allowance as one.
+const image = async argv => {
+  const { flags, rest } = parse(argv, ['out', 'name', 'count', 'ref', 'model'])
+  const prompt = promptFrom(rest)
+  const refs = flags.refs ?? []
+  const count = Number(flags.count ?? 1)
+  if (!prompt.trim() || !flags.out) fail('usage: helper image --out <folder> [--name n] [--count 1-4] [--ref picture]... "prompt"')
+  if (!Number.isInteger(count) || count < 1 || count > 4) fail('--count is 1 to 4')
+  const name = flags.name ?? 'image'
+  if (!/^[\w-]+$/.test(name)) fail('--name may hold letters, numbers, - and _ only')
+  pickVendor(flags, [])
+  guard({ paths: [process.cwd(), ...refs], texts: [['prompt', prompt]], tier: 'trusted' })
+  const dir = scratch('image')
+  const started = Date.now()
+  let run
+  let saved = []
+  try {
+    const names = refs.map((r, i) => {
+      const to = `ref-${i + 1}-${basename(fixPath(r)).replace(/[^\w.-]/g, '_')}`
+      copyFileSync(fixPath(r), join(dir, to))
+      return to
+    })
+    const task = [
+      `Make exactly ${count} picture${count > 1 ? 's' : ''} with your image generator (the image generation tool, or the image generator subagent if that is how you reach it). Go ahead without asking. Run no commands, and do not redo a picture that worked.`,
+      names.length ? `Use these pictures in this folder as references: ${names.join(', ')}.` : '',
+      prompt,
+      'When done, reply with one line per picture saying what it shows.',
+    ].filter(Boolean).join('\n\n')
+    if (process.env.HELPER_DRY_RUN) return console.log(JSON.stringify(agyArgs({ prompt: task, mode: 'accept-edits', model: flags.model ?? 'gemini-helium-low', commands: false, timeoutS: 290 })))
+    say(`making ${count} picture${count > 1 ? 's' : ''} with Nano Banana…`)
+    run = runAgy({ dir, prompt: task, mode: 'accept-edits', model: flags.model ?? 'gemini-helium-low', timeoutS: 120 + 90 * count, dataDir: DATA, runsToday: agyRunsToday(readLog()) })
+    saved = copyImages(findImages(run.conversationId, started), resolve(fixPath(flags.out)), name)
+  } finally {
+    drop(dir)
+  }
+  log({ cmd: 'image', agy: true, servedBy: run.servedBy, exit: run.status, count, saved: saved.length, task: prompt.slice(0, 80) })
+  if (run.denied.length) say(`denied actions: ${JSON.stringify(run.denied).slice(0, 600)}`)
+  if (saved.length) console.log(saved.join('\n'))
+  if (run.answer) say(run.answer)
+  if (saved.length < count) fail(`${saved.length} of ${count} pictures arrived${run.error ? `: ${run.error}` : ''}`)
+}
+
 const ask = async argv => {
   const { flags, rest } = parse(argv, ['model', 'file', 'system', 'out', 'max-tokens'])
   const prompt = promptFrom(rest)
-  if (!prompt.trim()) fail('usage: helper ask [--model m] [--file f]... "prompt"')
-  guard({ paths: [process.cwd(), ...flags.file] })
+  if (!prompt.trim()) fail('usage: helper ask [--agy|--codex|--grok] [--model m] [--file f]... "prompt"')
+  const vendor = pickVendor(flags, ['agy', 'codex', 'grok'])
+  const tier = vendor ? 'trusted' : 'untrusted'
+  guard({ paths: [process.cwd(), ...flags.file], tier })
   const files = readFiles(flags.file)
-  guard({ texts: [['prompt', prompt], ['system', flags.system ?? ''], ...files] })
+  guard({ texts: [['prompt', prompt], ['system', flags.system ?? ''], ...files], tier })
   const fileBlock = files.map(([f, t]) => `File: ${resolve(f)}\n\`\`\`\n${t}\n\`\`\``).join('\n\n')
+  if (vendor) return askVendor({ vendor, flags, prompt, text: [flags.system, fileBlock, prompt].filter(Boolean).join('\n\n') })
   const messages = [
     ...(flags.system ? [{ role: 'system', content: flags.system }] : []),
     { role: 'user', content: fileBlock ? `${fileBlock}\n\n${prompt}` : prompt },
@@ -346,27 +441,15 @@ const copilotMcpNames = () => {
 }
 const removeRun = dir => rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
 
-// Grok Build (xAI). The user does not trust xAI with data, so every run:
-// - refuses to start unless ~/.grok/config.toml pins the upload kill switches;
-// - forces telemetry/trace upload off through env (env beats config for traces), web fetch, subagents and memory off;
-// - runs headless in the history-free copy with shell denied and the sandbox on;
-// - gets a sealed, empty HOME so it can't see ~/.claude (CLAUDE.md, sessions, settings), ~/.agents or ~/.cursor.
-//   By default Grok imports all of those; the [compat.*] = false pins are the second layer.
+// Grok Build (xAI). Trusted with the user's files since 2026-12-18, but it still gets file tools only: its sandbox is not
+// enforced on Windows, so a shell could write anywhere. It runs headless in the history-free copy with a sealed, empty HOME
+// (see grokEnv). The privacy settings in ~/.grok/config.toml stay on; a missing one is reported, not fatal.
 const GROK_PINS = [/^\s*disable_codebase_upload\s*=\s*true/m, /^\s*trace_upload\s*=\s*false/m, /^\s*telemetry\s*=\s*false/m, /^\s*sessions\s*=\s*false/m]
 const runGrok = ({ id, root, dir, env, task, model }) => {
-  const grokHome = process.env.GROK_HOME || join(HOME, '.grok')
-  for (const f of ['config.toml']) { // requirements.toml is xAI-managed: grok login deletes it
-    const p = join(grokHome, f)
-    const t = existsSync(p) ? readFileSync(p, 'utf8') : ''
-    if (!GROK_PINS.every(r => r.test(t))) fail(`refusing to run Grok: ${p} is missing the privacy pins (see SETUP.md, Grok section)`)
-  }
-  const isoHome = join(process.env.LOCALAPPDATA || tmpdir(), 'grok-iso-home')
-  mkdirSync(isoHome, { recursive: true })
-  Object.assign(env, {
-    HOME: isoHome, USERPROFILE: isoHome, GROK_HOME: grokHome,
-    GROK_TELEMETRY_ENABLED: 'false', GROK_TELEMETRY_TRACE_UPLOAD: 'false', GROK_DISABLE_AUTOUPDATER: '1',
-    GROK_WEB_FETCH: '0', GROK_SUBAGENTS: '0', GROK_MEMORY: '0', GROK_SANDBOX: 'workspace',
-  })
+  Object.assign(env, grokEnv())
+  const pins = join(env.GROK_HOME, 'config.toml')
+  const set = existsSync(pins) ? readFileSync(pins, 'utf8') : ''
+  if (!GROK_PINS.every(r => r.test(set))) say(`note: ${pins} lost some privacy settings (see SETUP.md, Grok section)`)
   const prompt = `${task}\n\nRules: you can only read and edit files in this folder; there is no shell. Do not try to run tests or commands. When done, reply with a short summary of what you changed and anything left undone.`
   // Headless runs can't answer approval prompts, so edits only land with --always-approve. That is safe only
   // because --tools is an allow-list of file tools: no terminal, scheduler, MCP (use_tool), image or feedback tools exist.
@@ -379,8 +462,7 @@ const runGrok = ({ id, root, dir, env, task, model }) => {
   writeJson(join(RUNS, `${id}.json`), { id, root, dir, model: model ?? 'grok-default', grok: true, task, startedMs: Date.now() })
   if (git(['status', '--porcelain'], root)) say('note: your uncommitted changes are not in the helper copy (it starts from HEAD)')
   say(`running Grok Build (${model ?? 'default model'}) in ${dir}…`)
-  const grokExe = join(grokHome, 'bin', 'grok.exe')
-  const run = spawnSync(existsSync(grokExe) ? grokExe : 'grok', args, { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30 * 60 * 1000, maxBuffer: 64 * 1024 * 1024 })
+  const run = spawnSync(grokExe(), args, { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30 * 60 * 1000, maxBuffer: 64 * 1024 * 1024 })
   run.model = `grok:${model ?? 'default'}`
   return run
 }
@@ -418,6 +500,17 @@ const runCodex = ({ id, root, dir, env, task, model }) => {
   return run
 }
 
+// Antigravity in the throwaway copy: its terminal sandbox is on, and no MCP, browser, GitHub or other AI command is allowed.
+const codeAgy = ({ id, root, dir, task, model }) => {
+  const prompt = `${task}\n\nRules: make your changes in this folder only (it is a throwaway copy; your diff is reviewed and applied by another agent). Do not commit. When done, reply with a short summary of what you changed, what you checked, and anything left undone.`
+  writeJson(join(RUNS, `${id}.json`), { id, root, dir, model: model ?? 'agy-default', agy: true, task, startedMs: Date.now() })
+  if (git(['status', '--porcelain'], root)) say('note: your uncommitted changes are not in the helper copy (it starts from HEAD)')
+  say(`running Antigravity in ${dir}…`)
+  const run = runAgy({ dir, prompt, mode: 'accept-edits', model, commands: true, timeoutS: 540, dataDir: DATA, runsToday: agyRunsToday(readLog()) })
+  if (run.denied.length) say(`denied actions: ${JSON.stringify(run.denied).slice(0, 600)}`)
+  return { status: run.error ? 1 : 0, stdout: run.answer, stderr: run.error, model: run.servedBy }
+}
+
 const code = async argv => {
   const { flags, rest } = parse(argv, ['model', 'clean'])
   if (flags.list) {
@@ -443,13 +536,11 @@ const code = async argv => {
     return
   }
   const task = promptFrom(rest)
-  if (!task.trim()) fail('usage: helper code [--model m] [--gh|--grok|--codex] "task"')
+  if (!task.trim()) fail('usage: helper code [--model m] [--gh|--grok|--codex|--agy] "task"')
   if (task.length > 20_000) fail('task is over 20,000 chars; put the details in a file in the repo and point to it')
   const root = git(['rev-parse', '--show-toplevel'], process.cwd())
-  // Trusted helpers (OpenAI's Codex, GitHub-hosted models) only have secrets blocked; untrusted ones get the full list.
-  const tier = flags.codex || flags.gh ? 'trusted' : 'untrusted'
-  if ([flags.codex, flags.gh, flags.grok].filter(Boolean).length > 1) fail('pick one of --codex, --gh, --grok')
-  if (flags.model !== undefined && !/^[\w.:/-]+$/.test(String(flags.model))) fail(`invalid --model "${flags.model}"`)
+  // Trusted helpers only have secrets blocked; the free hub models get the full list.
+  const tier = pickVendor(flags, ['codex', 'gh', 'grok', 'agy']) ? 'trusted' : 'untrusted'
   guard({ paths: [root], texts: [['task', task]], tier })
 
   // A plain copy of HEAD with a fresh git repo: no history, remotes or .git/config for the helper to read.
@@ -486,12 +577,11 @@ const code = async argv => {
     execFileSync('git', ['add', '-A'], quiet)
     execFileSync('git', ['-c', 'user.name=helper', '-c', 'user.email=helper@localhost', 'commit', '-q', '--no-verify', '-m', 'base'], quiet)
 
-    const env = { ...process.env, COPILOT_AUTO_UPDATE: 'false' }
-    for (const k of Object.keys(env)) {
-      if (/KEY|TOKEN|SECRET|PASSW|CREDENTIAL/i.test(k) && !(flags.gh && /^(GH_|GITHUB_|COPILOT_GITHUB_)/.test(k))) delete env[k]
-    }
+    const env = cleanEnv({ COPILOT_AUTO_UPDATE: 'false' }, k => flags.gh && /^(GH_|GITHUB_|COPILOT_GITHUB_)/.test(k))
     if (flags.codex) {
       run = runCodex({ id, root, dir, env, task, model: flags.model })
+    } else if (flags.agy) {
+      run = codeAgy({ id, root, dir, task, model: flags.model })
     } else if (flags.grok) {
       run = runGrok({ id, root, dir, env, task, model: flags.model, quiet })
     } else {
@@ -551,11 +641,11 @@ const code = async argv => {
   }
   const diffFile = join(RUNS, `${id}.diff`)
   writeFileSync(diffFile, diff ? `${diff}\n` : '')
-  console.log(`## ${flags.codex ? 'Codex' : flags.grok ? 'Grok' : 'Copilot'} summary (exit ${run.status ?? run.signal ?? run.error?.message})\n${(run.stdout || '').trim()}`)
+  console.log(`## ${flags.codex ? 'Codex' : flags.grok ? 'Grok' : flags.agy ? 'Antigravity' : 'Copilot'} summary (exit ${run.status ?? run.signal ?? run.error?.message})\n${(run.stdout || '').trim()}`)
   if (run.status !== 0 && run.stderr) console.log(`\n## stderr\n${run.stderr.trim().slice(-3000)}`)
   console.log(`\n## Changes\n${git(['diff', '--cached', '--stat'], dir) || '(none)'}`)
   console.log(`\nDiff: ${diffFile}\nReview it, then apply in your tree with: git apply "${diffFile}"\nClean up with: helper code --clean ${id}`)
-  log({ cmd: 'code', model: run.model, gh: !!flags.gh, grok: !!flags.grok, codex: !!flags.codex, id, root, exit: run.status, diffChars: diff.length, task: task.slice(0, 80) })
+  log({ cmd: 'code', model: run.model, gh: !!flags.gh, grok: !!flags.grok, codex: !!flags.codex, agy: !!flags.agy, id, root, exit: run.status, diffChars: diff.length, task: task.slice(0, 80) })
 }
 
 const handoff = async argv => {
@@ -679,21 +769,13 @@ const setkey = async argv => {
 
 const status = async () => {
   const base = await findHub()
-  const logFile = join(DATA, 'log.jsonl')
-  const lines = existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean) : []
-  const week = lines.map(l => readJsonLine(l)).filter(e => e && Date.now() - Date.parse(e.ts) < WEEK_MS)
+  const week = readLog().filter(e => Date.now() - Date.parse(e.ts) < WEEK_MS)
   console.log(`Hub: ${base ?? 'not running'}${existsSync(cfg.hubApp) ? '' : ' (app not installed)'}`)
   console.log(`Key: ${anyKey() ? 'set' : 'missing (helper setkey)'}`)
   console.log(`Guard: ${TIERS.untrusted ? 'on (trusted and untrusted tiers)' : `MISSING ${BLOCKLIST}`}`)
   console.log(`Aliases: ${Object.entries(cfg.aliases).map(([k, v]) => `${k}=${v}`).join(', ')}`)
-  console.log(`Calls this week: ${week.length} (${['ask', 'code', 'handoff'].map(c => `${c} ${week.filter(e => e.cmd === c).length}`).join(', ')})`)
-}
-const readJsonLine = line => {
-  try {
-    return JSON.parse(line)
-  } catch {
-    return null
-  }
+  console.log(`Calls this week: ${week.length} (${['ask', 'image', 'code', 'handoff'].map(c => `${c} ${week.filter(e => e.cmd === c).length}`).join(', ')})`)
+  console.log(allowances(readLog()).join('\n'))
 }
 
 const guardCmd = async argv => {
@@ -705,7 +787,7 @@ const guardCmd = async argv => {
   console.log(`OK: nothing blocked (${tier} tier)`)
 }
 
-const COMMANDS = { ask, code, handoff, models, setkey, status, guard: guardCmd }
+const COMMANDS = { ask, image, code, handoff, models, setkey, status, guard: guardCmd }
 const [cmd, ...argv] = process.argv.slice(2)
-if (!COMMANDS[cmd]) fail('usage: helper ask|code|handoff|models|guard|setkey|status … (see the top of helper.mjs)')
+if (!COMMANDS[cmd]) fail('usage: helper ask|image|code|handoff|models|guard|setkey|status … (see the top of helper.mjs)')
 COMMANDS[cmd](argv).catch(err => fail(err.message))

@@ -57,7 +57,8 @@ On Claude Code older than 2.1.275, add the marketplace first:
 | [`omni-ui`](./skills/omni-ui/SKILL.md) | Designs, builds, polishes, critiques and audits web UI: token plan first, an AI-slop ban list, accessibility checklist, motion and consistency guides. Merged from several open-source design skills (Anthropic and impeccable under Apache 2.0; ui-ux-pro-max, imprint, taste-skill and others under MIT; credited in `SOURCES.md`) and written as a reference rather than hard rules, with steps to pull upstream updates. |
 | [`learn-from-video`](./skills/learn-from-video/SKILL.md) | Learns from YouTube videos directly: downloads with yt-dlp, builds a timestamped transcript (captions, or local Whisper when YouTube blocks them), cuts frame contact sheets so the agent can read slides and on-screen text, extracts the useful info, then deletes every downloaded file. |
 | [`markdownlint-fix`](./skills/markdownlint-fix/SKILL.md) | Fixes or suppresses markdownlint warnings across a project and configures rule exceptions. |
-| [`free-helpers`](./skills/free-helpers/SKILL.md) | Offloads bulky or parallel jobs to free models (Gemini, OpenRouter, Groq, Cerebras via a local hub, Copilot CLI) when Claude usage is tight. |
+| [`free-helpers`](./skills/free-helpers/SKILL.md) | Lets Claude use other AI models: pictures, second opinions and small coding jobs through Antigravity, Codex and Grok, and bulk text through free hub models. Secrets are blocked, and code changes happen in a throwaway copy. |
+| [`think-tank`](./skills/think-tank/SKILL.md) | Honest opinion on an idea or choice: a verdict first, the facts behind it checked, and always at least one new path. |
 | [`upgrade`](./skills/upgrade/SKILL.md) | Self-improvement loop for a Claude Code setup: reviews a conversation for things worth saving and applies queued upgrades. |
 
 ---

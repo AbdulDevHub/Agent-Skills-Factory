@@ -1,28 +1,40 @@
 ---
 name: free-helpers
-description: Hand jobs to free models (Gemini, OpenRouter :free, Groq, Cerebras, NVIDIA, Mistral via the local FreeLLMAPI hub; Codex CLI (trusted, full tools) or Copilot CLI for coding in a throwaway copy; a paste-it-yourself Antigravity handoff). Use when a job is very bulky or needs many parallel subagents, when Claude usage is near its cap, when another model is clearly better at the task (e.g. SVG/animation, image generation), for a second opinion on a plan or diff, when the user says "ask Gemini", "use the free models/helpers", or for Antigravity/Copilot/Codex/FreeLLMAPI/Ollama setup questions.
+description: Hand jobs to other AI models that cost no Claude usage. Trusted helpers - Antigravity (Gemini, and Nano Banana pictures), ChatGPT through Codex, and Grok; free hub models (Groq, NVIDIA, OpenRouter, AI Studio) for bulk text. Use for AI-made pictures and concept images, outside ideas or a review of a big plan, an extra check on risky work, bulky jobs that would need many subagents, when Claude usage is near its cap, when the user says "ask Gemini", "ask ChatGPT", "ask Grok", "make an image" or "use the free helpers", or for Antigravity, Codex, Grok, Copilot, FreeLLMAPI or Ollama setup questions.
 ---
 
 # Free helpers
 
-Claude stays the planner and the reviewer. Helpers are free and weaker, so use them only when it makes sense:
-- **Bulk jobs:** many files to summarise, classify or convert, or something that would need lots of subagents.
-- **Usage pressure:** Claude usage is near the cap, or a job big enough to wipe out a Pro window.
-- **A better model for the task:** see `MODELS.md` (for example, Gemini for SVG and animation, Nano Banana for images through a handoff).
-- **Second opinions:** on a plan or diff. Weigh the answer; don't just adopt it.
-- **Otherwise:** do it yourself. The user pays for Claude and wants high-quality output.
+Claude stays the planner and the reviewer. The user wants these allowances used, not saved, and does not want to be asked before each run. Use them where they help; never force it.
 
-Whenever a helper was used, the reply says so in one line: what went to which model (the helper prints `answered by …`).
+Whenever a helper was used, the reply says so in one line: which one, and what it did or found.
 
-## Trust tiers (the user's decision, 2026-12-01)
-The user trusts OpenAI, Google and GitHub-hosted models like Claude, and does not trust xAI or the free hub models.
-
-| | Trusted: `--codex`, `--gh`, `handoff` (Antigravity) | Untrusted: `ask` (hub), `code` (Copilot on hub models), `--grok` |
+## Who does what
+| Job | Helper | Command |
 |---|---|---|
-| Guard blocks | secrets only: keys, `.env`, credential folders, the user's email, `.no-free-helpers` folders | everything: secrets, plus course work and personal files (resume, about-me, notes, `~/OneDrive`, `~/Documents`) |
-| Tools | web, commands, skills (`~/.agents/skills`), context7 + Playwright MCPs, memory | file tools in the copy only; sealed empty HOME (no skills, instructions or MCPs) |
-| Edits | Codex: only inside the copy (its sandbox enforces it). `--gh`: asked to stay in the copy, not enforced | only inside the throwaway copy |
-| Reads | the whole profile, by shell (and Playwright, through `file://`) | the copy only |
+| Pictures, concept images, textures | Antigravity (Nano Banana) | `helper image --out <folder> [--name n] [--count 1-4] [--ref picture]... "prompt"` |
+| Outside ideas for a big plan | ChatGPT, Grok | `helper ask --codex "…"`, `helper ask --grok "…"` |
+| Review of a big plan | fresh Claude first, then ChatGPT or Grok; Antigravity for the biggest or riskiest | `helper ask --codex --file PLAN.md "…"` |
+| Extra check on risky work (data loss, money, logins, graded) | `reviewer-agent` first, then Antigravity; never ChatGPT on its free model | `helper ask --agy --file <diff> "…"` |
+| Small coding job | ChatGPT, Antigravity | `helper code --codex "…"`, `helper code --agy "…"` |
+| Bulk text (summarise, classify, convert) | free hub models | several `helper ask --model fast … --out part-N.md` in parallel, then merge |
+
+- **At most two outside helpers per job.**
+- **Pick by what is left:** `helper status` shows the Antigravity and ChatGPT allowances and counts Grok's runs. Lean on one that resets soon with plenty left. Keep a nearly empty one for pictures and risky checks.
+- **If one fails or answers empty** (exit 1), use the next. Don't retry the same one more than once.
+- **Outside ideas:** give the goal and the fixed decisions, never Claude's own take, or they just agree with it. Show only what is new or better, and name the source.
+- **Weigh every answer.** Helpers make things up and miss details; check facts and code before using them.
+- Prompts must stand alone, with the files attached: helpers don't see this conversation.
+
+## Trust tiers (the user's decisions, 2026-12-01 and 2026-12-18)
+The user trusts OpenAI, Google, xAI and GitHub-hosted models like Claude, and does not trust the free hub models. Look at Grok again once there is an employer's code to protect.
+
+| | Trusted: `--agy`, `--codex`, `--grok`, `--gh`, `image`, `handoff` | Untrusted: `ask` and `code` on hub models |
+|---|---|---|
+| Guard blocks | secrets only: keys, passwords, `.env`, credential folders, the user's email, `.no-free-helpers` folders | everything: secrets, plus course work and personal files |
+| `ask` runs in | an empty folder, with no commands | the hub, text only |
+| `code` tools | Codex and `--gh`: web, commands, skills, context7 + Playwright. Antigravity: web and test commands, no MCPs. Grok: file tools only, because its sandbox doesn't work on Windows | file tools only; sealed empty HOME |
+| `code` edits | only inside the throwaway copy (Codex and Antigravity enforce it, Grok has no shell to leave it with, `--gh` is only asked to) | only inside the throwaway copy |
 
 - **Why the copy, even for trusted helpers:** they are weaker than Opus, so Claude reviews every diff before it reaches the real folder.
 - **Why secrets are still blocked for trusted helpers:** a leaked key can't be taken back.
@@ -31,18 +43,26 @@ The user trusts OpenAI, Google and GitHub-hosted models like Claude, and does no
 If the guard blocks a call, don't strip the content out to sneak it through. Use a trusted helper or do the job with Claude.
 The list is `~/.claude/helpers/blocklist.txt`: entries after `[untrusted-only]` apply to untrusted helpers only.
 
-## Commands (`helper` is on PATH in Bash and PowerShell)
+## More commands (`helper` is on PATH in Bash and PowerShell)
 | Job | Command |
 |---|---|
-| Question / text job | `helper ask [--model smart\|fast\|gemini\|<id>] [--file f]... [--out f] "prompt"` (`-` = stdin) |
-| Bulk | run several `helper ask … --out part-N.md` calls in the background in parallel, then merge |
-| Coding | `helper code [--model <id>] "task"` (in a git repo). It runs Copilot CLI on free models in a copy of HEAD with no git history, and Copilot gets only file tools for that folder (no shell, web or add-ons). It prints a diff file. **Review the diff yourself**, then `git apply <diff>` and run the tests yourself; finish with `helper code --clean <id>` |
-| Grok (xAI, free tier) | `helper code --grok [--model <id>] "task"`. Same throwaway copy, diff review and `--clean`. The user doesn't trust xAI: it refuses to run unless the privacy pins in `~/.grok/config.toml` and `requirements.toml` are set (SETUP.md). Use only for code jobs that hold nothing sensitive |
-| Codex (OpenAI, trusted) | `helper code --codex [--model <id>] "task"`. Same throwaway copy, diff review and `--clean`. The strongest helper: OpenAI's model with web, commands (tests), the user's skills, context7, Playwright and memory. The ChatGPT free tier has tight limits (reportedly about 30 min of work), so save it for real coding jobs |
-| GitHub's own models (trusted) | `helper code --gh [--model <name>] "task"`. Same tools as Codex. It spends the user's student Copilot AI credits, so ask before each run. Its shell is not sandboxed; the prompt tells it to stay in the copy |
-| Antigravity / images / huge jobs | `helper handoff [--file f]... [--inline] [--copy] "task"` → tell the user to paste it into Antigravity; later `helper handoff --check <id>`. Listed files are scanned too; `--inline` pastes their contents into the prompt |
-| Models | `helper models` (lists the hub's models), `helper status` |
+| Question | `helper ask [--agy\|--codex\|--grok] [--model <id>] [--file f]... [--out f] "prompt"` (`-` = stdin). Without a helper flag it goes to the hub: `--model smart\|fast\|gemini\|<id>` |
+| Coding | `helper code [--codex\|--agy\|--grok\|--gh] "task"` in a git repo. The helper edits a copy of HEAD with no git history, and you get a diff file. **Review the diff yourself**, `git apply <diff>`, run the tests yourself, then `helper code --clean <id>` |
+| GitHub's own models | `helper code --gh` spends the user's student Copilot credits, so ask first. Normally skip it |
+| By hand | `helper handoff [--file f]... [--copy] "task"` writes a prompt for the user to paste into Antigravity. Only for jobs that need its window or the user's eye |
+| Models, allowances | `helper models`, `helper status` |
 | Privacy dry run | `helper guard [--trusted] <path>…` or `… \| helper guard [--trusted] -` |
+
+## Antigravity rules
+Google's terms (read 2026-12-18) allow calling the unmodified `agy` program from another tool. These keep the account safe:
+- **Only through `helper`,** which switches off its MCP and browser tools for that run and leaves the user's own Antigravity alone.
+- **Never in a loop, on a schedule or unwatched in the background.** The helper refuses a second run at the same time and more than 20 a day.
+- **Never touch its sign-in tokens** or route other tools through it, and never paste its logs: they hold the account email.
+- **Read `denied actions`** when the helper prints it: a refused step still reports success.
+- A run costs about 2% of the weekly allowance and takes 30 to 80 seconds, pictures about a minute. Ask for several pictures in one run with `--count`.
+- Under about 10% left: pictures go back to a paste-ready prompt for the Gemini website, which has its own, larger limit.
+
+## Hub models
 
 Aliases live in `~/.claude/helpers/config.json` under `aliases`; the current models and their speeds are in `MODELS.md`.
 - `fast` = Qwen on Groq, for bulk work.
@@ -53,12 +73,9 @@ Aliases live in `~/.claude/helpers/config.json` under `aliases`; the current mod
 
 A pinned model that is busy falls back to `auto` (the reply's `answered by` line says so); add `--strict` to stop that.
 - A prompt that starts with `--` goes after a lone `--`.
-- Free models make things up and miss details. Check facts and code before using them.
-- Give helpers small, self-contained prompts with the files attached. They don't see this conversation.
 
 ## Rules
-- **Never call `agy` yourself** (not even `agy -p` or `agy models`). Google's FAQ says wrapping it in another agent can get the account suspended. Antigravity is used only through `helper handoff`, which the user runs.
-- **No Gemini CLI:** Google ended its free "Login with Google" tier on 2026-06-18 (moved to Antigravity), and its terms ban using that login from third-party tools. Google stays paste-only.
+- **No Gemini CLI:** Google ended its free "Login with Google" tier on 2026-06-18 (moved to Antigravity), and its terms ban using that login from third-party tools. Use `agy` through `helper`.
 - **Paid OpenRouter:** the user has a funded key, but it is never stored. When a paid model is clearly worth it, ask first with a cost estimate.
 - **Ollama** is off on this laptop; only the small `nomic-embed-text` embedding model is OK. Turn on bigger local models once the user has the MacBook.
 - **New models:** a weekly check (SessionStart hook, `helper models --check`) adds "Research new model …" items to the Upgrades inbox. When applying one:

@@ -1,5 +1,14 @@
 # Setup and config reference
 
+## Contents
+- FreeLLMAPI (the hub)
+- Copilot CLI (the coding harness)
+- Antigravity (agy), trusted tier
+- Ollama
+- Files
+- Grok Build (xAI), trusted tier
+- Codex CLI (OpenAI), trusted tier
+
 ## FreeLLMAPI (the hub)
 - **Install:** the Windows installer from https://github.com/tashfeenahmed/freellmapi/releases/latest (`FreeLLMAPI-Setup-<ver>.exe`). It installs to `%LOCALAPPDATA%\Programs\freellmapi-desktop\FreeLLMAPI.exe`, runs from the tray, and needs no password.
 - **Data:** `%APPDATA%\FreeLLMAPI\`, which holds `freeapi.db` (encrypted keys), `config.json` (the port) and `logs\freeapi.log`.
@@ -33,15 +42,17 @@
 - **GitHub's own models:** omit the provider settings and pass `--model <name>`. This spends the student plan's AI credits; check with `/usage` or `/model` in an interactive `copilot` session.
 - **Config:** `copilot config --list` and `copilot help config`.
 
-## Antigravity (agy): the user runs it, never Claude
-- **Version:** 1.1.22.
-- **Commands:**
-  - `agy models` lists the models.
-  - `agy --model <id>` picks one.
-  - `agy --mode plan` plans only.
-  - `agy -p "<prompt>" --output-format json` runs headless, for the user's own scripts.
-- **Rules:** Google's FAQ says wrapping `agy` inside third-party coding agents is not supported, and that using Claude Code with an Antigravity login can get the account suspended. For a third-party agent, Google recommends an AI Studio or Gemini Enterprise key instead.
-- **What Claude does instead:** `helper handoff` writes a prompt for the user to paste.
+## Antigravity (agy), trusted tier
+- **Version:** 1.6.1, signed in by the user. `agy models`, `agy usage`, `agy changelog`.
+- **Terms:** section 6 of Google's Antigravity terms (https://antigravity.google/terms/, read 2026-12-18) allows running the unmodified program headless and as a tool of another agent. Banned: using its sign-in outside it, changing it, or using it as a raw model proxy. The penalty is Antigravity access only. Re-read the terms if a run is ever refused.
+- **How the helper runs it** (`vendors.mjs`): `agy -p "<prompt>" --mode plan|accept-edits --model <id> --output-format json --print-timeout <s> --sandbox --settings <json>`, from an empty folder or the throwaway copy.
+  - `--settings` lasts for one run and never changes the user's own settings. It denies `mcp(*)`, `execute_url(*)`, secret files and, outside code runs, `command(*)`.
+  - It can't stop the MCP servers from starting: they live in the global `~/.gemini/config/mcp_config.json`, and only `agy mcp disable` (global) does that. The user's own Antigravity is left alone, so a run starts a little slower.
+  - Tested 2026-12-19: a Chrome DevTools call, `gh auth status` and a file outside the copy were all refused.
+  - A refusal by a deny rule is missing from `denied_actions`; the helper reads it from the conversation's `transcript.jsonl`.
+  - Long prompts go through a `PROMPT.md` file, because Windows limits the command line.
+  - Pictures come from its image generator subagent, so a prompt must not forbid subagents. They are saved as JPG under `~/.gemini/antigravity-cli/brain/<conversation>/`, and the helper copies them out.
+- **Privacy:** data use is off in its settings (the user, 2026-12-19).
 
 ## Ollama
 - **Version:** 0.32.13. Models: gemma4:e4b, gemma4:e2b-it-qat, qwen2.5-coder:7b, nomic-embed-text.
@@ -52,7 +63,7 @@
   - Remove the "Ollama off" note from `SKILL.md`.
 
 ## Files
-- **Code:** `~/.claude/skills/free-helpers/helper.mjs`. The launchers are `~/.local/bin/helper` (bash) and `helper.cmd` (PowerShell/cmd).
+- **Code:** `~/.claude/skills/free-helpers/helper.mjs` (commands, privacy guard, hub, Copilot) and `vendors.mjs` (Antigravity, Codex and Grok questions, pictures, allowances). Tests: `node --test helper.test.mjs` in that folder; they run offline and cost nothing. The launchers are `~/.local/bin/helper` (bash) and `helper.cmd` (PowerShell/cmd).
 - **Data:** `~/.claude/helpers/`:
   - `config.json` (key, aliases)
   - `blocklist.txt`
@@ -62,15 +73,16 @@
   - `models-snapshot.json` and `state.json`
 - **Weekly model watch:** the SessionStart hook in `~/.claude/settings.json` runs `helper models --check --quiet`.
 
-## Grok Build (xAI), privacy-locked
+## Grok Build (xAI), trusted tier
 
-Added 2026-11-27. The user doesn't trust xAI, so the CLI runs only through `helper code --grok`.
+Added 2026-11-27, trusted since 2026-12-18 (the user's decision). Secrets stay blocked. It runs through `helper ask --grok` and `helper code --grok`.
+- **Questions:** `grok --prompt-file PROMPT.md --tools read_file` in an empty folder, no web. Took 11 s on 2026-12-19.
 - Install: the user runs xAI's official PowerShell installer from `https://x.ai/cli/install.ps1` (auto mode blocks Claude from running it). It puts `grok.exe` and `agent.exe` in `~/.grok/bin`.
 - Login: `grok login` (X or Grok account; free tier with unpublished limits).
 - Privacy pins (keys from community traffic analysis of grok 0.2.93, not from xAI's docs):
   - `~/.grok/config.toml`: `[features] telemetry = false`, `web_fetch = false`; `[telemetry] trace_upload = false`; `[harness] disable_codebase_upload = true`; `[cli] auto_update = false`.
   - Not `requirements.toml`: xAI manages it, and `grok login` deleted the copy we pinned (2026-11-27).
-  - The helper refuses to run without them and forces `GROK_TELEMETRY_ENABLED=false`, `GROK_TELEMETRY_TRACE_UPLOAD=false`, `GROK_DISABLE_AUTOUPDATER=1`, with web fetch, subagents and memory off.
+  - The helper says so when one is missing, and always forces `GROK_TELEMETRY_ENABLED=false`, `GROK_TELEMETRY_TRACE_UPLOAD=false`, `GROK_DISABLE_AUTOUPDATER=1`, with web fetch, subagents and memory off.
 - **Claude import:** by default Grok reads `~/.claude` (CLAUDE.md, skills, MCPs, hooks, settings and past Claude sessions), plus `~/.agents` and Cursor/Codex. Both TOML files pin `[compat.claude]`, `[compat.cursor]` and `[compat.codex]` to false, and the helper also runs grok with a sealed empty HOME (`%LOCALAPPDATA%\grok-iso-home`, with `GROK_HOME` pointing at the real `~/.grok`). Running plain `grok` yourself still sees `~/.agents` skills and agents.
 - **Tools:** headless edits need `--always-approve`, so the helper passes an allow-list (`--tools read_file,search_replace,write,list_dir,grep,todo_write`) and removes `search_tool,use_tool,run_terminal_command`. Tested 2026-11-27 (grok 1.0.92, model grok-4.7): asked to run `whoami`, Grok had no shell tool and only edited the file.
 - **Sandbox:** `--sandbox workspace` is NOT enforced on Windows (grok warns "no sandbox enforcement for this platform"); the tool allow-list and the throwaway copy are the real limits.
@@ -85,6 +97,8 @@ Added 2026-11-27. The user doesn't trust xAI, so the CLI runs only through `help
 - Optional backstop: firewall-block `storage.googleapis.com` for grok.exe.
 
 ## Codex CLI (OpenAI), trusted tier
+- **Questions (`helper ask --codex`):** `codex exec --sandbox read-only --skip-git-repo-check --ephemeral` from an empty folder, prompt on stdin. Took 6 s on 2026-12-19.
+- **Allowance:** the `rate_limits` entry in the newest `~/.codex/sessions` file, shown by `helper status`. It is as old as the last saved run, and `ask` runs are not saved.
 - Installed 2026-11-30: `npm i -g @openai/codex` (0.172.0). Logged in with ChatGPT (`codex login status`). Free plan: limits aren't published (reportedly about 30 min of work); check `/status` or chatgpt.com/codex/settings/usage.
 - **Privacy:** in ChatGPT settings → Data controls, turn off "Improve the model for everyone" (it covers Codex on personal plans).
 - **`~/.codex/config.toml`:** `[features] memories = true`, `[mcp_servers.context7]` (url, no key: anonymous rate limit), `[mcp_servers.playwright]` (global `@playwright/mcp` cli.js with `--isolated`), `[windows] sandbox = "unelevated"`. Skills load from `~/.agents/skills` on their own.
