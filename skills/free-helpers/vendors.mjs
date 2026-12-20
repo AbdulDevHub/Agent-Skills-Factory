@@ -29,7 +29,14 @@ export const cleanEnv = (extra = {}, keep = () => false) => {
 }
 
 export const scratch = name => mkdtempSync(join(tmpdir(), `helper-${name}-`))
-export const drop = dir => rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+// A helper that was cut off can hold its folder open for a while. Left-over temp files must not hide what really went wrong.
+export const drop = dir => {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  } catch (err) {
+    console.error(`[helper] could not delete ${dir} (${err.code}); Windows will clear it later`)
+  }
+}
 
 // ---------- Antigravity ----------
 
