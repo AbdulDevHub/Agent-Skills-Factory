@@ -11,7 +11,7 @@
   "plugins": [
     {
       "name": "agent-skills-factory",
-      "description": "Developer-workflow skills: AGENTS.md/context scaffolding, gitmoji + conventional commits (including git history rewriting), humanizer, web SEO, markdownlint fixes, Context7 docs lookup and free-model offloading.",
+      "description": "Developer-workflow skills: AGENTS.md/context scaffolding, gitmoji + conventional commits (including git history rewriting), humanizer, web SEO, Context7 docs lookup and free-model offloading.",
       "source": "./",
       "strict": false,
       "keywords": ["agent-skills", "skill-md", "claude-code", "agents-md", "gitmoji", "seo", "humanizer"],
@@ -21,7 +21,6 @@
         "./skills/gitmoji-commit",
         "./skills/humanizer",
         "./skills/web-seo-optimization",
-        "./skills/markdownlint-fix",
         "./skills/context7-mcp",
         "./skills/free-helpers"
       ]
