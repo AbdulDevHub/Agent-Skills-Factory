@@ -1,6 +1,6 @@
 ---
 name: upgrade
-description: Self-improvement loop for the user's Claude setup. "/upgrade u3 u7" plans and applies those items from the Upgrades inbox (sent by the Toolbox mod's Upgrades tab); "/upgrade" alone reviews the current conversation and adds what it finds to the inbox. Replaces /retro. Run when the user types "/upgrade", asks to "apply upgrades u3 u7" (the Toolbox sends this), or asks to review this conversation for anything to save or optimize.
+description: Self-improvement loop for the user's Claude setup. "/upgrade u3 u7" plans and applies those items from the Upgrades inbox (sent by the Toolbox mod's Upgrades tab); "/upgrade" alone reviews the current conversation and adds what it finds to the inbox. Replaces /retro. Run when the user types "/upgrade", asks to "apply upgrades u3 u7" (the Toolbox sends this), says "upgrade the slide / document / picture / Blender / video studio" or asks to undo a studio upgrade, or asks to review this conversation for anything to save or optimize.
 argument-hint: "[item ids, e.g. u3 u7]"
 ---
 
@@ -87,9 +87,12 @@ One boost at a time: each can be a long job. If several were picked, ask which g
 
 ## Upgrade a studio (a `studio` item)
 
-1. `target` is the studio. Today only `video` has upgrade steps: read `~/.claude/frame-foundry/.claude/skills/upgrade-studio/SKILL.md` and follow it.
-2. For any other studio, show its waiting notes (`node ~/.claude/reference/studio-notes/note.ts <studio> <slug>`) and say it has no upgrade steps yet. Change nothing.
-3. Don't record the item: its row follows the notes files, and goes once every note is sorted.
+Also when the user asks for it in chat without an item, with or without waiting notes.
+
+1. `target` is the studio. For `video`, read `~/.claude/frame-foundry/.claude/skills/upgrade-studio/SKILL.md` and follow it.
+2. For `slides`, `documents`, `illustrations` (Picture Studio) and `models` (Blender Studio), read `~/.claude/reference/studio-notes/UPGRADE.md` and follow it. Praise only is no reason to stop: its step 2 finds the next gain.
+3. One studio per session. If several were picked, ask which goes first and leave the rest open.
+4. Don't record the item: its row follows the notes files, and goes once every note is sorted.
 
 ## Without ids: review this conversation
 
