@@ -19,4 +19,4 @@ Skills marked "modified" carry my own edits, so they live in git too. Update eve
 npx skills experimental_install
 ```
 
-Run this from `C:\Users\kokok\.agents` with `.skill-lock.json` present — it reads the lock file and reinstalls every skill above at the exact recorded version, like `npm ci`.
+Run this from `~/.agents` with `.skill-lock.json` present — it reads the lock file and reinstalls every skill above at the exact recorded version, like `npm ci`.
