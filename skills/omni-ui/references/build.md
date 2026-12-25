@@ -122,4 +122,4 @@ Details (from Jakub Krehel's better-ui and better-layout):
 - **Optical alignment**: nudge by eye. Give a button about 2 px less padding on the icon side; shift a play triangle toward its point.
 - **Shadows for depth, borders for structure**: replace depth-only borders with a layered transparent `box-shadow`. Keep borders on dividers, tables and inputs. Keep `border: 1px solid transparent` under a shadow ring so forced-colors mode still shows an edge.
 - **Content images**: `outline: 1px solid oklch(0 0 0 / .1); outline-offset: -1px` (dark: `oklch(1 0 0 / .1)`), never tinted. Skip logos and illustrations.
-- **Control clearance**: 12 px between bordered or filled controls, 24 px between glyphs of borderless text or icon controls. Every control needs a visible shape, underline or toolbar zone.
+- **Control clearance**: 12 px between bordered or filled controls, 24 px between glyphs of borderless text or icon controls. Every control needs a visible shape, soft highlight or toolbar zone.
