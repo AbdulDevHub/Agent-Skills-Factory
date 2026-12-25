@@ -1,5 +1,15 @@
 # Pattern catalog
 
+## Contents
+
+- A. Staging instead of stating (1 to 5)
+- B. Rhythm by rule (6 to 13)
+- C. Inflation and borrowed authority (14 to 21)
+- D. Formatting by rule (22 to 24)
+- E. Leftovers from the chat and the draft (25 to 28)
+- F. Writing for the wrong reader (29)
+- When not to act
+
 Every pattern is one form of the same habit: a model picks the choice that fits the widest range of readers and subjects, while a human picks for one reader and one subject. Structural habits outlast word habits, so they come first.
 
 **Strength.** Patterns in A act on one sighting. Patterns marked *weak alone* need company from other tells in the same passage before you edit. A careful writer makes any of these on purpose sometimes, so several tells together are the real signal.

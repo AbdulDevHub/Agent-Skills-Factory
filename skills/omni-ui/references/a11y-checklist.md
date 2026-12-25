@@ -8,7 +8,7 @@ Load for Critique or Audit mode, and run it on every Build before reporting done
 - [ ] Large text (24 px, or 18.7 px bold) at least 3:1.
 - [ ] UI parts at least 3:1: input borders, icons that carry meaning, focus rings, chart lines.
 - [ ] Both themes checked separately; dark mode values are not assumed from light.
-- [ ] Colour is never the only signal: errors have an icon or text, links in prose are underlined or otherwise marked, chart series differ by shape or label too.
+- [ ] Colour is never the only signal: errors have an icon or text, links in prose stand out by weight or a soft highlight, not colour alone, with no underlines, chart series differ by shape or label too.
 
 ## Structure and semantics
 

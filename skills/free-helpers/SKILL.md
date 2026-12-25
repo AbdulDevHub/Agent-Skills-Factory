@@ -52,7 +52,7 @@ The list is `~/.claude/helpers/blocklist.txt`: entries after `[untrusted-only]` 
 |---|---|
 | Question | `helper ask [--agy\|--codex\|--grok] [--model <id>] [--file f]... [--out f] "prompt"` (`-` = stdin). Without a helper flag it goes to the hub: `--model smart\|fast\|gemini\|<id>` |
 | Coding | `helper code [--codex\|--agy\|--grok\|--gh] "task"` in a git repo. The helper edits a copy of HEAD with no git history, and you get a diff file. **Review the diff yourself**, `git apply <diff>`, run the tests yourself, then `helper code --clean <id>` |
-| GitHub's own models | `helper code --gh` spends the user's student Copilot credits, so ask first. Normally skip it |
+| GitHub's own models | `helper code --gh` spends Copilot credits, so ask first. Normally skip it |
 | By hand | `helper handoff [--file f]... [--copy] "task"` writes a prompt for the user to paste into Antigravity. Only for jobs that need its window or the user's eye |
 | Models, allowances | `helper models`, `helper status` |
 | Privacy dry run | `helper guard [--trusted] <path>…` or `… \| helper guard [--trusted] -` |
@@ -81,8 +81,8 @@ A pinned model that is busy falls back to `auto` (the reply's `answered by` line
 
 ## Rules
 - **No Gemini CLI:** Google ended its free "Login with Google" tier on 2026-06-18 (moved to Antigravity), and its terms ban using that login from third-party tools. Use `agy` through `helper`.
-- **Paid OpenRouter:** the user has a funded key, but it is never stored. When a paid model is clearly worth it, ask first with a cost estimate.
-- **Ollama** is off on this laptop; only the small `nomic-embed-text` embedding model is OK. Turn on bigger local models once the user has the MacBook.
+- **Paid OpenRouter:** never store a paid key. When a paid model is clearly worth it, ask first with a cost estimate.
+- **Ollama** is off on this laptop; only the small `nomic-embed-text` embedding model is OK. Turn on bigger local models once the hardware allows.
 - **New models:** the Toolbox's Scan now (`helper models --check --all`) compares what all the helpers offer, and a weekly check at session start does it for the hub alone. Changes become one `Update the Helper Models` row in the Upgrades inbox. See "New models" below.
 - **The hub runs itself:** the FreeLLMAPI hub at 127.0.0.1:31415 starts itself through `helper` and stays in the tray. Providers in use: AI Studio, Groq, NVIDIA, OpenRouter (Cerebras and Mistral skipped, they need payment). Do not ask the user to open the app or re-add providers. Read model names from `helper models`; they change.
 

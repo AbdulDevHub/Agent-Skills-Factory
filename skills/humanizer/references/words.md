@@ -22,6 +22,10 @@ additionally, align with, bolster/bolstered, crucial, deep dive, delve, elevate,
 | on the same page | agreed |
 | deep dive | close look, analysis |
 
+## Transition words
+
+Connectives like however, moreover, additionally, so, and for example are fine when they link ideas. Don't cut one just because it's a connective.
+
 ## Often-empty adverbs
 
 just, really, literally, genuinely, honestly, simply, actually, deeply, truly, fundamentally, inherently, inevitably, interestingly, importantly, crucially, significantly.

@@ -10,3 +10,4 @@ Verify: none
 - Before adding a skill, check whether it fits inside an existing one and suggest that merge; many skills are hard for the owner to keep track of. Suggest removing ones no longer used.
 - Skill names sound natural in a spoken sentence, and triggers use the owner's plain wording ("help me plan this out"). Offer a few names and let the owner pick. Check that none matches a built-in command, which hides the skill (`/ship` did); check again if one vanishes after an update.
 - Design or technique advice merged from other people's skills is worded as reference points, not hard rules: it may be wrong, and newer models may do better without it.
+- `ublock-lite-filters` is kept here as an archive copy only, with no link in `~/.claude/skills`: the owner uses it through their Claude account in Chrome. Its YouTube examples are approved for this public repo (2026-12-25).

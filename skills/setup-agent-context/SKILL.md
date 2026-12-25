@@ -44,11 +44,11 @@ Keep this file terse and machine-facing — aim for roughly 20-40 lines excludin
 7. **Where to look for more** — point explicitly to `README.md` (for the plain-language project overview) and `context/` (for progress tracking and any deeper docs), so an agent doesn't have to guess what else exists.
 
 **Standing maintenance clause** — always include this, worded plainly, inside the purpose header or as its own short line:
-> After any meaningful change to this project, update this file, `context/PROGRESS_TRACKER.md`, and the "Project Overview" section of `README.md` to reflect the current state — do this proactively, without being asked.
+> After any meaningful change, update this file and `context/PROGRESS_TRACKER.md`. Update the README's Project Overview when what the project does has changed. During back-and-forth polish, leave the README until the user says so.
 
 ### `README.md`
 
-Don't rewrite the whole README. Ensure it has a **"Project Overview"** section (create it near the top if missing) written in plain, jargon-light language — the kind of explanation someone could give in an interview to show they understand what the project does and why, not an implementation walkthrough. This is distinct from AGENTS.md's terse technical notes. If a README doesn't exist yet, create a minimal one with at least this section (expand with standard sections — install, usage — if you have enough project info to write them meaningfully).
+When creating or restructuring a README, follow `~/.claude/reference/readme-standard.md` if it exists. Otherwise don't rewrite the whole README. Ensure it has a **"Project Overview"** section (create it near the top if missing) written in plain, jargon-light language — the kind of explanation someone could give in an interview to show they understand what the project does and why, not an implementation walkthrough. This is distinct from AGENTS.md's terse technical notes. If a README doesn't exist yet, create a minimal one with at least this section (expand with standard sections — install, usage — if you have enough project info to write them meaningfully).
 
 ### `context/PROGRESS_TRACKER.md`
 

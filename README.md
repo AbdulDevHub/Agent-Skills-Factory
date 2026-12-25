@@ -57,6 +57,7 @@ On Claude Code older than 2.1.275, add the marketplace first:
 | [`free-helpers`](./skills/free-helpers/SKILL.md) | Lets Claude use other AI models: pictures, second opinions and small coding jobs through Antigravity, Codex and Grok, and bulk text through free hub models. Secrets are blocked, and code changes happen in a throwaway copy. |
 | [`critique-me`](./skills/critique-me/SKILL.md) | Honest opinion on an idea or choice: a verdict first, the facts behind it checked, and always at least one new path. |
 | [`upgrade`](./skills/upgrade/SKILL.md) | Self-improvement loop for a Claude Code setup: reviews a conversation for things worth saving and applies queued upgrades. |
+| [`ublock-lite-filters`](./skills/ublock-lite-filters/SKILL.md) | Writes uBlock Origin Lite filters that hide page elements, checked against the live page when the browser is available. |
 
 ---
 

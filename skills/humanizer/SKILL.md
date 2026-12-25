@@ -51,6 +51,7 @@ Voice first. These rules are strong defaults, not absolutes; the writer's real v
 - **Direct verbs.** "Decided", not "made a decision". "Is" and "has", not "serves as" and "boasts".
 - **Trust the reader.** Skip hand-holding, permission-granting and recaps.
 - **Vary rhythm.** Mix short and long sentences. Don't stack punchy fragments or end every paragraph on a one-liner.
+- **Use transitions.** Connect sentences with transition words where they help the reader follow the logic. Don't force them where nothing links the sentences.
 - **Keep structure** unless it's hurting the piece. If you reorganize, say why.
 
 ### Add a pulse when it fits

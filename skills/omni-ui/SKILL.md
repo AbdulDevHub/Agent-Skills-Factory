@@ -1,6 +1,6 @@
 ---
 name: omni-ui
-description: "Design, build, restyle, critique or audit any web UI: pages, landing pages, dashboards, components, extension popups, mod panes. Use for 'make it look better', 'polish', 'redesign', 'review this UI', and for spacing, type, colour and animation choices. Not for charts alone (dataviz), SEO (web-seo-optimization), React performance (vercel-react-best-practices) or published Artifacts (artifact-design)."
+description: "Design, build, restyle, critique or audit any web UI: pages, landing pages, dashboards, components, extension popups, mod panes. Use for 'make it look better', 'polish', 'redesign', 'review this UI', and for spacing, type, colour and animation choices. Not for charts alone (dataviz), SEO (web-seo-optimization), React performance (reviewer-agent checks it) or published Artifacts (the Artifacts guide)."
 ---
 
 # OmniUI
@@ -107,10 +107,10 @@ Do this in your head or in a short plan block, then build. Skip only for a one-p
 ### States
 Every interactive element ships with: default, hover, `:focus-visible` (2 to 3 px ring, 3:1 contrast, offset), active/pressed, disabled (reduced emphasis plus the semantic attribute), loading (skeleton for content, spinner only inside the control), empty, error, and success where it applies. Set the right cursor: `pointer` on clickable things, `grab`/`grabbing` on draggable ones, `not-allowed` on disabled, `text` on editable text. Never `outline: none` without a visible replacement. Hover styles live inside `@media (hover: hover) and (pointer: fine)`; set `-webkit-tap-highlight-color: transparent` where the control draws its own pressed state.
 
-Theme the browser surfaces you did not draw: text selection (`::selection`), caret (`caret-color`), scrollbars (`scrollbar-color`), link underline offset, and form controls (`accent-color`, `color-scheme`). Left at browser defaults they show the page was assembled, not built.
+Theme the browser surfaces you did not draw: text selection (`::selection`), caret (`caret-color`), scrollbars (`scrollbar-color`) and form controls (`accent-color`, `color-scheme`). Left at browser defaults they show the page was assembled, not built.
 
 ### UX writing
-- Active voice; name things by what the user controls ("Notifications", not "Webhook config"). Sentence case, plain verbs, no filler.
+- Active voice; name things by what the user controls ("Notifications", not "Webhook config"). Titles, headings and labels that name things use Title Case; body text and messages use sentence case. Plain verbs, no filler.
 - Buttons say what happens ("Save changes", not "Submit"), and the same action keeps the same word through the flow ("Publish" → "Published").
 - Errors are specific: what went wrong and how to fix it, next to the field, in the interface's voice, without apology ("Email needs an @", not "Invalid input").
 - Empty states say why it is empty and offer the next action. Each element does one job: a label labels, an example demonstrates.

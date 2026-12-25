@@ -39,7 +39,7 @@
   - Denies always win over allows. With no shell, the file tools are limited to the working folder.
   - Why no `--sandbox`: Copilot's sandbox still lets shell commands read outside the project copy.
   - Permission rules: `copilot help permissions`. Sandboxing: `copilot help sandbox`.
-- **GitHub's own models:** omit the provider settings and pass `--model <name>`. This spends the student plan's AI credits; check with `/usage` or `/model` in an interactive `copilot` session.
+- **GitHub's own models:** omit the provider settings and pass `--model <name>`. This spends Copilot credits; check with `/usage` or `/model` in an interactive `copilot` session.
 - **Config:** `copilot config --list` and `copilot help config`.
 
 ## Antigravity (agy), trusted tier
@@ -59,7 +59,7 @@
 ## Ollama
 - **Version:** 0.32.13. Models: gemma4:e4b, gemma4:e2b-it-qat, qwen2.5-coder:7b, nomic-embed-text.
 - **On this laptop:** use embeddings only (`nomic-embed-text`). Start it with `ollama serve`; the API is `http://localhost:11434/v1`.
-- **On the MacBook later:**
+- **Once the hardware allows:**
   - Pull a strong coding model.
   - Add it to the FreeLLMAPI fallback chain (or point `COPILOT_PROVIDER_BASE_URL` at Ollama directly).
   - Remove the "Ollama off" note from `SKILL.md`.
