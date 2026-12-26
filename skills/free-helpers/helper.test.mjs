@@ -2,13 +2,14 @@
 // node --test helper.test.mjs    runs offline: no helper is started and no allowance is spent.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { actions, between, dropPoints, isOwn, savePoint, split, startWatch, summarise } from './changes.mjs'
 import { agyIds, codexIds, grokIds, modelChanges, TESTS } from './models.mjs'
-import { agySettings, copyImages, findImages, hideEmails, parseAgy, refusals, runAgy, writeDenies } from './vendors.mjs'
+import { agyArgs, agySettings, copyImages, findImages, hideEmails, parseAgy, refusals, runAgy, writeDenies } from './vendors.mjs'
 
 const HELPER = join(dirname(fileURLToPath(import.meta.url)), 'helper.mjs')
 const dir = mkdtempSync(join(tmpdir(), 'helper-test-'))
@@ -83,7 +84,133 @@ test('ask --out never replaces a file', () => {
   assert.equal(readFileSync(join(dir, 'mine.md'), 'utf8'), 'keep')
 })
 
-test('Antigravity settings deny MCP and browser tools, every command, and secret files', () => {
+const git = (cwd, ...args) => {
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', ...args], { cwd, encoding: 'utf8' })
+  assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
+  return r.stdout
+}
+const project = (name, crlf = 'false') => {
+  const root = join(dir, name)
+  mkdirSync(root, { recursive: true })
+  git(root, 'init', '-q')
+  git(root, 'config', 'core.autocrlf', crlf)
+  writeFileSync(join(root, '.gitignore'), 'build/\n')
+  writeFileSync(join(root, 'a.txt'), 'one\r\ntwo\r\n')
+  writeFileSync(join(root, 'gone.txt'), 'bye\n')
+  git(root, 'add', '-A')
+  git(root, 'commit', '-qm', 'base')
+  return root
+}
+
+test('Antigravity coding jobs: commands and all files are open, MCP tools and key files stay shut', () => {
+  const s = JSON.parse(agySettings(dir, true))
+  assert.equal(s.allowNonWorkspaceAccess, true)
+  assert.ok(!s.permissions.deny.some(r => /^(command|write_file)\(/.test(r)))
+  for (const rule of ['mcp(*)', 'execute_url(*)', 'read_file(.env)', 'read_file(.env.*)']) assert.ok(s.permissions.deny.includes(rule), rule)
+  assert.ok(s.permissions.deny.some(r => /read_file\(\/.*\/\.ssh\)/.test(r)))
+  assert.ok(!agyArgs({ full: true }).includes('--sandbox') && agyArgs({}).includes('--sandbox'))
+  const root = project('dry')
+  const ok = spawnSync(process.execPath, [HELPER, 'code', '--agy', 'hi'], { cwd: root, encoding: 'utf8', env: { ...process.env, HELPER_DRY_RUN: '1', HELPER_TEST: '1', HELPER_DATA: join(dir, 'data') } })
+  assert.equal(ok.status, 0, ok.stderr)
+  assert.equal(git(root, 'for-each-ref', 'refs/helper'), '')
+  writeFileSync(join(root, 'new.txt'), 'password: "hunter2hunter2"')
+  const bad = spawnSync(process.execPath, [HELPER, 'code', '--agy', 'hi'], { cwd: root, encoding: 'utf8', env: { ...process.env, HELPER_DRY_RUN: '1', HELPER_TEST: '1', HELPER_DATA: join(dir, 'data') } })
+  assert.match(bad.stderr, /hard-coded secret/)
+})
+
+for (const crlf of ['false', 'true']) {
+  test(`undo point (autocrlf ${crlf}): uncommitted work survives, and the diff undoes exactly what came after`, () => {
+    const root = project(`undo-${crlf}`, crlf)
+    writeFileSync(join(root, 'a.txt'), 'one\r\nMINE\r\n')
+    writeFileSync(join(root, 'staged.txt'), 'staged\n')
+    git(root, 'add', 'staged.txt')
+    writeFileSync(join(root, 'untracked.txt'), 'mine too\n')
+    const status = git(root, 'status', '--porcelain')
+    const before = savePoint(root, 'x-before')
+    assert.equal(git(root, 'status', '--porcelain'), status, 'saving must not touch the tree or what is staged')
+    // The helper changes, deletes, adds and even commits.
+    writeFileSync(join(root, 'a.txt'), 'one\r\nMINE\r\nTHEIRS\r\n')
+    writeFileSync(join(root, 'untracked.txt'), 'overwritten\n')
+    writeFileSync(join(root, 'picture.bin'), Buffer.from([0, 1, 2, 255]))
+    rmSync(join(root, 'gone.txt'))
+    git(root, 'add', '-A')
+    git(root, 'commit', '-qm', 'theirs')
+    const d = between(root, before, savePoint(root, 'x-after'))
+    assert.deepEqual(d.names.sort(), ['a.txt', 'gone.txt', 'picture.bin', 'untracked.txt'])
+    assert.match(d.commits, /theirs/)
+    writeFileSync(join(dir, 'undo.diff'), d.diff)
+    git(root, 'apply', '-R', join(dir, 'undo.diff'))
+    assert.equal(readFileSync(join(root, 'a.txt'), 'utf8'), 'one\r\nMINE\r\n')
+    assert.equal(readFileSync(join(root, 'untracked.txt'), 'utf8').trim(), 'mine too')
+    assert.ok(existsSync(join(root, 'gone.txt')) && !existsSync(join(root, 'picture.bin')))
+    dropPoints(root, 'x')
+    assert.equal(git(root, 'for-each-ref', 'refs/helper'), '')
+  })
+}
+
+test('undo point: a project with no commit yet', () => {
+  const root = join(dir, 'fresh')
+  mkdirSync(root)
+  git(root, 'init', '-q')
+  const before = savePoint(root, 'y-before')
+  writeFileSync(join(root, 'n.txt'), 'x')
+  assert.deepEqual(between(root, before, savePoint(root, 'y-after')).names, ['n.txt'])
+})
+
+test('cleaning up a job never deletes a project, whatever its record says', () => {
+  const root = project('precious')
+  savePoint(root, 'c-1-before')
+  const data = join(dir, 'clean-data')
+  for (const [id, meta] of [['c-1', { agy: true, dir: null }], ['c-2', { agy: true, dir: root }], ['c-3', { dir: join(data, 'runs') }]]) {
+    mkdirSync(join(data, 'runs'), { recursive: true })
+    writeFileSync(join(data, 'runs', `${id}.json`), JSON.stringify({ id, root, startedMs: 0, ...meta }))
+    const r = helper(['code', '--clean', id], { HELPER_DATA: data })
+    assert.equal(r.status, 0, r.stderr)
+  }
+  assert.ok(existsSync(join(root, 'a.txt')) && existsSync(join(data, 'runs', 'c-1.json')))
+  assert.equal(git(root, 'for-each-ref', 'refs/helper'), '')
+})
+
+test('change report: new, changed, deleted and moved files are all found, and nothing else', () => {
+  const at = join(dir, 'pc')
+  for (const f of ['same.txt', 'edit.txt', 'delete.txt', 'move.txt', 'sub/deep/back-dated.txt', 'skipped/x.txt', 'node_modules/p/x.js']) file(`pc/${f}`, 'start')
+  symlinkSync(at, join(at, 'sub', 'loop'), 'junction')
+  const done = startWatch({ roots: [at], skip: [join(at, 'skipped')], skipNames: ['node_modules'] })
+  writeFileSync(join(at, 'edit.txt'), 'changed')
+  rmSync(join(at, 'delete.txt'))
+  renameSync(join(at, 'move.txt'), join(at, 'moved.txt'))
+  writeFileSync(join(at, 'sub/deep/back-dated.txt'), 'longer than before')
+  utimesSync(join(at, 'sub/deep/back-dated.txt'), 1, 1)
+  writeFileSync(join(at, 'sub', 'ünï [x].txt'), 'new')
+  writeFileSync(join(at, 'skipped', 'y.txt'), 'new')
+  assert.deepEqual(done().map(c => `${c.kind} ${c.path.slice(at.length + 1).replace(/\\/g, '/')}`).sort(), ['A moved.txt', 'A sub/ünï [x].txt', 'D delete.txt', 'D move.txt', 'M edit.txt', 'M sub/deep/back-dated.txt'])
+})
+
+test('change report: program noise is left out, real settings are not', () => {
+  for (const p of ['C:\\Users\\x\\.claude\\projects\\p\\1.jsonl', 'C:\\Users\\x\\.gemini\\antigravity-cli\\brain\\1\\a.md', 'C:\\p\\.git\\objects\\ab\\cd']) assert.ok(isOwn(p), p)
+  for (const p of ['C:\\Users\\x\\.claude\\settings.json', 'C:\\Users\\x\\.claude\\projects\\p\\memory\\MEMORY.md', 'C:\\Users\\x\\.gemini\\antigravity-cli\\settings.json', 'C:\\Users\\x\\.claude\\helpers\\blocklist.txt', 'C:\\p\\.git\\HEAD']) assert.ok(!isOwn(p), p)
+})
+
+test('change report: ignored files in the project and files outside it are told apart, big folders are one line', () => {
+  const c = (kind, path) => ({ kind, path })
+  const many = Array.from({ length: 9 }, (_, i) => c('A', `C:\\out\\f${i}`))
+  const { ignored, outside } = split([c('M', 'C:\\p\\a.txt'), c('A', 'C:\\p\\build\\b.js'), c('M', 'C:\\p\\.git\\HEAD'), c('M', 'C:\\p2\\c.txt'), c('M', 'C:\\p2\\.git\\HEAD'), ...many], 'C:/p', ['a.txt'])
+  assert.deepEqual(ignored.map(x => x.path), ['C:\\p\\build\\b.js'])
+  assert.deepEqual(summarise(outside, ['c:/p2/C.txt']), ['changed: C:/p2/c.txt (its file tool)', 'C:/p2/.git/: 1 changed', 'C:/out/: 9 new'])
+})
+
+test('change report: commands and written files come from its record, its subagents\' too', () => {
+  const brain = join(dir, 'brain3')
+  const call = (name, args) => `${JSON.stringify({ tool_calls: [{ name, args }] })}\n`
+  file('brain3/m/.system_generated/logs/transcript.jsonl', `${call('run_command', { CommandLine: '"npm test"' })}broken\n${call('read_file', { Path: '"C:\\\\r.txt"' })}`)
+  file('brain3/m/.system_generated/subagents/s.json', '{}')
+  file('brain3/s/.system_generated/logs/transcript.jsonl', `${call('edit_file', { Path: '"C:\\\\w.txt"' })}${call('run_command', { CommandLine: 'git push' })}`)
+  const did = actions('m', brain)
+  assert.deepEqual([did.commands, did.wrote, did.records.length], [['npm test', 'git push'], ['C:\\w.txt'], 2])
+  assert.deepEqual(actions(undefined, brain).records, [])
+})
+
+test('Antigravity settings for questions and pictures deny MCP and browser tools, every command, and secret files', () => {
   const { permissions, allowNonWorkspaceAccess } = JSON.parse(agySettings(dir))
   assert.equal(allowNonWorkspaceAccess, false)
   for (const rule of ['mcp(*)', 'execute_url(*)', 'command(*)', 'read_file(.env)']) assert.ok(permissions.deny.includes(rule), rule)

@@ -4,8 +4,9 @@
 //   helper ask --agy|--codex|--grok [--file f]... "prompt"     the same, answered by a trusted helper (Antigravity, ChatGPT, Grok)
 //   helper image --out <folder> [--name n] [--count 1-4] [--ref picture]... "prompt"   Nano Banana pictures through Antigravity
 //     follows ~/.claude/helpers/picture-rules.mjs when there is one; --print only checks the prompt and prints it with the rules, to paste by hand
-//   helper code [--model <id>] [--gh|--grok|--codex|--agy] "task"  a coding agent edits a history-free copy of HEAD, prints a diff
-//     untrusted (free hub models via Copilot) and --grok: file tools only; --codex, --gh: web, skills, MCPs, commands; --agy: web, files
+//   helper code [--model <id>] [--gh|--grok|--codex] "task"  a coding agent edits a history-free copy of HEAD, prints a diff
+//     untrusted (free hub models via Copilot) and --grok: file tools only; --codex, --gh: web, skills, MCPs, commands
+//   helper code --agy "task"   Antigravity works in the real project with full access; prints everything it changed or ran, and how to undo it
 //   helper code --list | --clean <id>
 //   helper handoff [--file f]... [--inline] [--copy] "task"   prompt file for the user to paste into Antigravity
 //   helper handoff --check <id>
@@ -24,9 +25,10 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { actions, between, dropPoints, savePoint, split, startWatch, summarise, watched } from './changes.mjs'
 import { NAMES, TESTS, agyIds, codexIds, grokIds, modelChanges } from './models.mjs'
 import {
-  AGY_MODEL, AGY_PICTURE_MODEL, agyArgs, agyRunsToday, allowances, askCodex, askGrok, cleanEnv, copyImages, drop, findImages, grokEnv, grokExe, isPicture, runAgy, scratch,
+  AGY_MODEL, AGY_PICTURE_MODEL, BRAIN, agyArgs, agyRunsToday, allowances, askCodex, askGrok, cleanEnv, copyImages, drop, findImages, grokEnv, grokExe, isPicture, runAgy, scratch,
 } from './vendors.mjs'
 
 const HOME = homedir()
@@ -457,7 +459,14 @@ const copilotMcpNames = () => {
   }
   return Object.keys(j.mcpServers ?? j)
 }
-const removeRun = dir => rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+// Only ever a copy under runs/: an Antigravity job has no copy, and its project must never be deleted.
+const removeRun = dir => {
+  if (dir && dirname(resolve(dir)) === resolve(RUNS)) rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+}
+const cleanRun = meta => {
+  if (meta.agy && !meta.dir && existsSync(meta.root)) dropPoints(meta.root, meta.id)
+  else removeRun(meta.dir)
+}
 
 // Grok Build (xAI). Trusted with the user's files since 2026-12-18, but it still gets file tools only: its sandbox is not
 // enforced on Windows, so a shell could write anywhere. It runs headless in the history-free copy with a sealed, empty HOME
@@ -514,15 +523,65 @@ const runCodex = ({ id, root, dir, env, task, model }) => {
   return run
 }
 
-// Antigravity in the throwaway copy: file tools and web reading only (see agySettings).
-const codeAgy = ({ id, root, dir, task, model }) => {
-  const prompt = `${task}\n\nRules: make your changes in this folder only (it is a throwaway copy; your diff is reviewed and applied by another agent). There is no shell, so do not try to run tests or commands. When done, reply with a short summary of what you changed and anything left undone.`
-  writeJson(join(RUNS, `${id}.json`), { id, root, dir, model: model ?? 'agy-default', agy: true, task, startedMs: Date.now() })
-  if (git(['status', '--porcelain'], root)) say('note: your uncommitted changes are not in the helper copy (it starts from HEAD)')
-  say(`running Antigravity in ${dir}…`)
-  const run = runAgy({ dir, prompt, mode: 'accept-edits', model, timeoutS: 540, dataDir: DATA, runsToday: agyRunsToday(readLog()) })
-  if (run.denied.length) say(`denied actions: ${JSON.stringify(run.denied).slice(0, 600)}`)
-  return { status: run.error ? 1 : 0, stdout: run.answer, stderr: run.error, model: run.servedBy }
+// Antigravity in the real project, with commands and every folder open to it (the user, 2026-12-26). Nothing is held back; what
+// it did is reported in full afterwards, even when the run fails half-way.
+const codeAgy = ({ root, task, model }) => {
+  const id = `c-${stamp()}-${randomBytes(2).toString('hex')}`
+  const listed = git(['ls-files', '-co', '--exclude-standard', '-z'], root).split('\0').filter(f => f && existsSync(join(root, f)) && statSync(join(root, f)).isFile())
+  const small = listed.filter(f => statSync(join(root, f)).size <= SCAN_LIMIT)
+  const texts = small.map(f => [f, readFileSync(join(root, f), 'utf8')]).filter(([, t]) => !t.slice(0, 8000).includes('\0'))
+  guard({ paths: listed.map(f => join(root, f)), texts, tier: 'trusted' })
+  if (small.length < listed.length) say(`note: too big to check for keys: ${listed.filter(f => !small.includes(f)).slice(0, 5).join(', ')}`)
+  if (process.env.HELPER_DRY_RUN) return console.log(JSON.stringify({ vendor: 'agy', root, args: agyArgs({ prompt: '<prompt>', mode: 'accept-edits', model: model ?? AGY_MODEL, timeoutS: 450, settings: 'settings.json', full: true }) }))
+
+  const before = savePoint(root, `${id}-before`)
+  const meta = { id, root, dir: null, model: model ?? 'agy-default', agy: true, task, startedMs: Date.now() }
+  writeJson(join(RUNS, `${id}.json`), meta)
+  say('noting how the files are now (up to a minute)…')
+  const area = watched()
+  const compare = startWatch({ ...area, roots: [...area.roots, resolve(root)] }) // the project too, when it sits in a folder left out
+  const prompt = `${task}\n\nRules: work directly in this folder, the real project. You may run commands and tests, and read or change files elsewhere when the task needs it. Don't commit or push unless the task says so, and stop every server you start. When done, reply with a short summary: what you changed, inside and outside this folder, what you checked, and anything left undone.`
+  say(`running Antigravity in ${root}…`)
+  let run
+  try {
+    run = runAgy({ dir: root, prompt, mode: 'accept-edits', model, timeoutS: 450, dataDir: DATA, runsToday: agyRunsToday(readLog()), full: true })
+  } catch (err) {
+    run = { status: 1, answer: '', denied: [], error: err.message, servedBy: `agy:${model ?? AGY_MODEL}` }
+  }
+
+  // Each part on its own, so one that fails can't hide the others.
+  const problems = []
+  const part = (what, get, fallback) => {
+    try {
+      return get()
+    } catch (err) {
+      problems.push(`${what}: ${err.message.slice(0, 300)}`)
+      return fallback
+    }
+  }
+  const list = part('files changed on the PC', compare, [])
+  const own = part('its own record', () => actions(run.conversationId, BRAIN), { commands: [], wrote: [], other: [], records: [] })
+  const inside = part('the project diff', () => between(root, before, savePoint(root, `${id}-after`)), { diff: '', stat: '', names: [], commits: '' })
+  const { ignored, outside } = split(list, root, inside.names)
+  const diffFile = join(RUNS, `${id}.diff`)
+  const fullList = join(RUNS, `${id}.changes.txt`)
+  writeFileSync(diffFile, inside.diff)
+  writeFileSync(fullList, [...list.map(c => `${c.kind} ${c.path}`), '', 'Commands:', ...own.commands, ''].join('\n'))
+  const show = (title, lines, max = 40) => console.log(`\n## ${title}\n${lines.length ? lines.slice(0, max).map(l => `- ${l}`).join('\n') : '(none)'}${lines.length > max ? `\n- …and ${lines.length - max} more, in ${fullList}` : ''}`)
+  console.log(`## Antigravity summary (${run.error ? 'did not finish cleanly' : 'finished'})\n${run.answer || '(no answer)'}`)
+  if (run.error) console.log(`\n## Error\n${run.error}`)
+  if (problems.length) show('This report is incomplete', problems)
+  console.log(`\n## Changed in the project\n${inside.stat || '(none)'}${inside.commits ? `\n\nCommits: ${inside.commits}` : ''}`)
+  show('Changed in the project, but ignored by git (no undo)', summarise(ignored, own.wrote))
+  show('Changed elsewhere on the PC (no undo; other programs running at the time show up too)', summarise(outside, own.wrote))
+  show('Commands it ran', own.commands.map(c => c.replace(/\s+/g, ' ').slice(0, 300)))
+  if (own.other.length) show('Other tools it used', own.other)
+  if (run.denied.length) show('Refused', run.denied.map(d => (typeof d === 'string' ? d : JSON.stringify(d))))
+  if (!own.records.length) console.log('\nIts own record was not found, so the commands are unknown.')
+  console.log(`\nNot covered: apps' own data (AppData), inside node_modules, and what a command did beyond this PC's files.`)
+  console.log(`\nDiff: ${diffFile}\nUndo its changes in the project: git apply -R "${diffFile}"\nForget the save points: helper code --clean ${id}`)
+  log({ cmd: 'code', agy: true, model: run.servedBy, id, root, exit: run.error ? 1 : 0, diffChars: inside.diff.length, commands: own.commands.length, outside: outside.length, task: task.slice(0, 80) })
+  if (run.error || problems.length) process.exitCode = 1
 }
 
 const code = async argv => {
@@ -532,7 +591,7 @@ const code = async argv => {
       const m = readJson(join(RUNS, f), {})
       if (m.cleanedMs) continue
       if (Date.now() - m.startedMs > WEEK_MS) {
-        removeRun(m.dir)
+        cleanRun(m)
         writeJson(join(RUNS, f), { ...m, cleanedMs: Date.now() })
         continue
       }
@@ -544,9 +603,9 @@ const code = async argv => {
     const metaFile = join(RUNS, `${flags.clean}.json`)
     const meta = readJson(metaFile, null)
     if (!meta) fail(`no run ${flags.clean}`)
-    removeRun(meta.dir)
+    cleanRun(meta)
     writeJson(metaFile, { ...meta, cleanedMs: Date.now() })
-    say(`removed ${meta.dir}`)
+    say(`removed ${meta.dir ?? `the save points of ${meta.id}`}`)
     return
   }
   const task = promptFrom(rest)
@@ -556,6 +615,7 @@ const code = async argv => {
   // Trusted helpers only have secrets blocked; the free hub models get the full list.
   const tier = pickVendor(flags, ['codex', 'gh', 'grok', 'agy']) ? 'trusted' : 'untrusted'
   guard({ paths: [root], texts: [['task', task]], tier })
+  if (flags.agy) return codeAgy({ root, task, model: flags.model })
 
   // A plain copy of HEAD with a fresh git repo: no history, remotes or .git/config for the helper to read.
   const id = `c-${stamp()}-${randomBytes(2).toString('hex')}`
@@ -594,8 +654,6 @@ const code = async argv => {
     const env = cleanEnv({ COPILOT_AUTO_UPDATE: 'false' }, k => flags.gh && /^(GH_|GITHUB_|COPILOT_GITHUB_)/.test(k))
     if (flags.codex) {
       run = runCodex({ id, root, dir, env, task, model: flags.model })
-    } else if (flags.agy) {
-      run = codeAgy({ id, root, dir, task, model: flags.model })
     } else if (flags.grok) {
       run = runGrok({ id, root, dir, env, task, model: flags.model, quiet })
     } else {
@@ -655,11 +713,11 @@ const code = async argv => {
   }
   const diffFile = join(RUNS, `${id}.diff`)
   writeFileSync(diffFile, diff ? `${diff}\n` : '')
-  console.log(`## ${flags.codex ? 'Codex' : flags.grok ? 'Grok' : flags.agy ? 'Antigravity' : 'Copilot'} summary (exit ${run.status ?? run.signal ?? run.error?.message})\n${(run.stdout || '').trim()}`)
+  console.log(`## ${flags.codex ? 'Codex' : flags.grok ? 'Grok' : 'Copilot'} summary (exit ${run.status ?? run.signal ?? run.error?.message})\n${(run.stdout || '').trim()}`)
   if (run.status !== 0 && run.stderr) console.log(`\n## stderr\n${run.stderr.trim().slice(-3000)}`)
   console.log(`\n## Changes\n${git(['diff', '--cached', '--stat'], dir) || '(none)'}`)
   console.log(`\nDiff: ${diffFile}\nReview it, then apply in your tree with: git apply "${diffFile}"\nClean up with: helper code --clean ${id}`)
-  log({ cmd: 'code', model: run.model, gh: !!flags.gh, grok: !!flags.grok, codex: !!flags.codex, agy: !!flags.agy, id, root, exit: run.status, diffChars: diff.length, task: task.slice(0, 80) })
+  log({ cmd: 'code', model: run.model, gh: !!flags.gh, grok: !!flags.grok, codex: !!flags.codex, id, root, exit: run.status, diffChars: diff.length, task: task.slice(0, 80) })
 }
 
 const handoff = async argv => {

@@ -43,12 +43,13 @@
 - **Config:** `copilot config --list` and `copilot help config`.
 
 ## Antigravity (agy), trusted tier
-- **Version:** 1.6.1, signed in by the user. `agy models`, `agy usage`, `agy changelog`.
+- **Version:** 1.6.4, signed in by the user. `agy models`, `agy usage`, `agy changelog`.
 - **Terms:** section 6 of Google's Antigravity terms (https://antigravity.google/terms/, read 2026-12-18) allows running the unmodified program headless and as a tool of another agent. Banned: using its sign-in outside it, changing it, or using it as a raw model proxy. The penalty is Antigravity access only. Re-read the terms if a run is ever refused.
-- **How the helper runs it** (`vendors.mjs`): `agy -p "<prompt>" --mode plan|accept-edits --model <id> --output-format json --print-timeout <s> --sandbox --settings <json>`, from an empty folder or the throwaway copy.
-  - `--settings` lasts for one run and never changes the user's own settings. It denies `mcp(*)`, `execute_url(*)`, `command(*)` and secret files.
-  - Only deny rules hold in a headless run. An allow list does not: on 2026-12-19 commands missing from it ran anyway and read a file outside the copy. So it gets no commands at all.
+- **How the helper runs it** (`vendors.mjs`): `agy -p "<prompt>" --mode plan|accept-edits --model <id> --output-format json --print-timeout <s> --settings <json>`. Questions and pictures run in an empty folder with `--sandbox`; a coding job runs in the real project without it.
+  - `--settings` lasts for one run and never changes the user's own settings. It denies `mcp(*)`, `execute_url(*)` and secret files, and for questions and pictures also `command(*)` and writing outside the folder.
+  - Only deny rules hold in a headless run. An allow list does not: on 2026-12-19 commands missing from it ran anyway and read a file outside the copy. So question and picture runs get no commands at all.
   - Its file tool can still read ordinary files outside the folder; the denied secret folders are refused. Writing outside the folder is refused by a generated list of everything beside it (`writeDenies`); brand-new files directly in a parent folder are the one thing that list can't name.
+  - **Coding jobs have full access** (the user, 2026-12-26). `changes.mjs` reports what happened: `scan.ps1` lists the home folder and the drive's other non-Windows folders before and after (about 45 s the first time, then about 5 s), a hidden commit under `refs/helper/` holds the project as it was, and the commands come from `transcript.jsonl`. Tested 2026-12-26 on a real run: a project fix, an ignored file, a new file and a deletion outside the project were all listed, and `.env` was refused to its file tool. Watching the drive live was tried and dropped: it missed a burst of 3,000 files.
   - It can't stop the MCP servers from starting: they live in the global `~/.gemini/config/mcp_config.json`, and only `agy mcp disable` (global) does that. The user's own Antigravity is left alone, so a run starts a little slower.
   - Tested 2026-12-19: a Chrome DevTools call, `gh auth status` and a file outside the copy were all refused.
   - A refusal by a deny rule is missing from `denied_actions`; the helper reads it from the conversation's `transcript.jsonl`.
@@ -65,7 +66,7 @@
   - Remove the "Ollama off" note from `SKILL.md`.
 
 ## Files
-- **Code:** `~/.claude/skills/free-helpers/helper.mjs` (commands, privacy guard, hub, Copilot) and `vendors.mjs` (Antigravity, Codex and Grok questions, pictures, allowances). Tests: `node --test helper.test.mjs` in that folder; they run offline and cost nothing. The launchers are `~/.local/bin/helper` (bash) and `helper.cmd` (PowerShell/cmd).
+- **Code:** `~/.claude/skills/free-helpers/helper.mjs` (commands, privacy guard, hub, Copilot), `vendors.mjs` (Antigravity, Codex and Grok questions, pictures, allowances), and `changes.mjs` with `scan.ps1` (what an Antigravity coding job changed; needs PowerShell 7). Tests: `node --test helper.test.mjs` in that folder; they run offline and cost nothing. The launchers are `~/.local/bin/helper` (bash) and `helper.cmd` (PowerShell/cmd).
 - **Data:** `~/.claude/helpers/`:
   - `config.json` (key, aliases)
   - `blocklist.txt`

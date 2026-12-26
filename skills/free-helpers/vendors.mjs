@@ -15,7 +15,7 @@ const DAY_MS = 24 * 3600 * 1000
 export const AGY_MODEL = 'gemini-helium-high' // questions and code
 export const AGY_PICTURE_MODEL = 'gemini-helium-low' // only passes the prompt on to Nano Banana
 const AGY_DAILY_LIMIT = 20 // a brake on accidental loops; a normal day is under 10
-const BRAIN = join(HOME, '.gemini', 'antigravity-cli', 'brain')
+export const BRAIN = join(HOME, '.gemini', 'antigravity-cli', 'brain')
 const IMAGE = /\.(jpe?g|png|webp)$/i
 const MAX_ARG = 8000 // Windows caps a command line at about 32,000 characters
 
@@ -40,11 +40,15 @@ export const drop = dir => {
 
 // ---------- Antigravity ----------
 
+// Two kinds of run. A coding job has full access (the user, 2026-12-26: "it is smart enough to do what it is told"): any file,
+// any command, and changes.mjs reports afterwards what it did. A question or picture run only answers, so it stays shut in.
+// In both, its MCP tools are off and its file tool can't read key files. A command still could: that can't be prevented.
+
 // Passed with --settings, so it holds for this run only and the user's own Antigravity stays as it is.
 // Its MCP servers still start (only a global switch stops that), but every MCP tool is denied: Chrome DevTools and GitHub
 // would act as the user.
 // Only deny rules hold in a headless run: tested 2026-12-19, commands missing from an allow list ran anyway, and could read
-// files outside the copy. So every command is denied, in code runs too, and Claude runs the tests itself.
+// files outside the folder. So a question or picture run has every command denied.
 // The same goes for writing: allowNonWorkspaceAccess didn't stop a new file outside the folder, so everything beside the
 // folder, at each level up to the drive, is denied by name. In its own folder (.gemini) only the place where pictures land stays writable, not the user's settings.
 const rulePath = p => p.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '')
@@ -75,16 +79,16 @@ export const writeDenies = dir => {
   rules.push(`write_file(${rulePath(join(own, 'antigravity-cli', 'settings.json'))})`)
   return rules
 }
-export const agySettings = dir => JSON.stringify({
-  allowNonWorkspaceAccess: false,
-  enableTerminalSandbox: true,
+export const agySettings = (dir, full = false) => JSON.stringify({
+  allowNonWorkspaceAccess: full,
+  enableTerminalSandbox: !full,
   permissions: {
-    allow: ['read_url(*)'],
+    allow: full ? ['read_url(*)', 'read_file(*)', 'write_file(*)', 'command(*)'] : ['read_url(*)'],
     deny: [
-      'mcp(*)', 'execute_url(*)', 'command(*)',
+      'mcp(*)', 'execute_url(*)', ...(full ? [] : ['command(*)']),
       'read_file(.env)', 'read_file(.env.*)',
       ...['.ssh', '.aws', '.codex', '.grok', '.copilot', '.claude/helpers/config.json', '.claude/.credentials.json', '.gemini/oauth_creds.json'].map(p => `read_file(${rulePath(HOME)}/${p})`),
-      ...writeDenies(dir),
+      ...(full ? [] : writeDenies(dir)),
     ],
     ask: [],
   },
@@ -115,23 +119,25 @@ const agyLock = (dataDir, runsToday) => {
   return () => drop(lock)
 }
 
-export const agyArgs = ({ prompt, mode, model, timeoutS, settings }) => [
+export const agyArgs = ({ prompt, mode, model, timeoutS, settings, full = false }) => [
   '-p', prompt, '--mode', mode, '--model', model, '--output-format', 'json', '--print-timeout', `${timeoutS}s`,
-  '--sandbox', '--settings', settings,
+  ...(full ? [] : ['--sandbox']), '--settings', settings,
 ]
 
-export const runAgy = ({ dir, prompt, mode = 'plan', model = AGY_MODEL, timeoutS = 290, dataDir, runsToday = 0 }) => {
+export const runAgy = ({ dir, prompt, mode = 'plan', model = AGY_MODEL, timeoutS = 290, dataDir, runsToday = 0, full = false }) => {
   let text = prompt
-  if (prompt.length > MAX_ARG) {
-    writeFileSync(join(dir, 'PROMPT.md'), prompt)
-    text = 'Read PROMPT.md in this folder in full and do exactly what it says. Put your whole answer in your reply, not in a file.'
-  }
   const unlock = agyLock(dataDir, runsToday)
   const aside = scratch('settings') // a file, because the rules are too long for the command line
   try {
+    if (prompt.length > MAX_ARG) {
+      // A full run works in the real project, so its prompt file goes elsewhere.
+      const file = join(full ? aside : dir, 'PROMPT.md')
+      writeFileSync(file, prompt)
+      text = `Read ${full ? file : 'PROMPT.md in this folder'} in full and do exactly what it says. Put your whole answer in your reply, not in a file.`
+    }
     const settings = join(aside, 'settings.json')
-    writeFileSync(settings, agySettings(dir))
-    const run = spawnSync('agy', agyArgs({ prompt: text, mode, model, timeoutS, settings }), {
+    writeFileSync(settings, agySettings(dir, full))
+    const run = spawnSync('agy', agyArgs({ prompt: text, mode, model, timeoutS, settings, full }), {
       cwd: dir, env: cleanEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
       timeout: (timeoutS + 60) * 1000, maxBuffer: 64 * 1024 * 1024,
     })

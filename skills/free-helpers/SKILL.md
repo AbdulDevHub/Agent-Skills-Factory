@@ -15,7 +15,7 @@ Whenever a helper was used, the reply says so in one line: which one, and what i
 | Pictures, concept images, textures | Antigravity (Nano Banana) | `helper image --out <folder> [--name n] [--count 1-4] [--ref picture]... "prompt"` |
 | Outside ideas for a big plan | Antigravity first (the smartest of them), then Grok; ChatGPT for first-draft ideas | `helper ask --agy "…"`, `helper ask --grok "…"`, `helper ask --codex "…"` |
 | Review of a big plan | fresh Claude first, then Antigravity; Grok or ChatGPT when it is low | `helper ask --agy --file PLAN.md "…"` |
-| From-scratch page, SVG art or prototype | Antigravity. Small: run it. Bigger: write the brief for the user to paste into its own window, where it can run and test what it makes | `helper code --agy "…"`, `helper handoff --copy "…"` |
+| From-scratch page, SVG art or prototype | Antigravity: it works in the real project and can run and test what it makes. For a job that needs its window or the user's eye, write the brief for them to paste | `helper code --agy "…"`, `helper handoff --copy "…"` |
 | Simple standalone script or tool, rewording, sorting, easy lookups, also with private text | ChatGPT, treated like Haiku | `helper code --codex "…"`, `helper ask --codex "…"` |
 | Bulk text (summarise, classify, convert) | free hub models | several `helper ask --model fast … --out part-N.md` in parallel, then merge |
 
@@ -37,11 +37,13 @@ The user trusts OpenAI, Google, xAI and GitHub-hosted models like Claude, and do
 |---|---|---|
 | Guard blocks | secrets only: keys, passwords, `.env`, credential folders, the user's email, `.no-free-helpers` folders | everything: secrets, plus course work and personal files |
 | `ask` runs in | an empty folder, with no commands | the hub, text only |
-| `code` tools | Codex and `--gh`: web, commands, skills, context7 + Playwright. Antigravity: file tools and web reading, no commands, so run the tests yourself. Grok: file tools only, because its sandbox doesn't work on Windows | file tools only; sealed empty HOME |
-| `code` edits | only inside the throwaway copy (Codex enforces it, Antigravity and Grok have no shell to leave it with, `--gh` is only asked to) | only inside the throwaway copy |
+| `code` runs in | Antigravity: the real project. The others: a throwaway copy | a throwaway copy |
+| `code` tools | Codex and `--gh`: web, commands, skills, context7 + Playwright. Antigravity: commands, web and files anywhere on the PC. Grok: file tools only, because its sandbox doesn't work on Windows | file tools only; sealed empty HOME |
+| `code` edits | Antigravity: anywhere, reported afterwards. The others: only inside the throwaway copy (Codex enforces it, Grok has no shell to leave it with, `--gh` is only asked to) | only inside the throwaway copy |
 
-- **Why the copy, even for trusted helpers:** they are weaker than Opus, so Claude reviews every diff before it reaches the real folder.
+- **Why the copy, even for trusted helpers:** they are weaker than Opus, so Claude reviews every diff before it reaches the real folder. Antigravity is the exception (the user, 2026-12-26): "it is smart enough to do what it is told to do"; they only want Claude to know afterwards what it did.
 - **Why secrets are still blocked for trusted helpers:** a leaked key can't be taken back.
+- **What the block can't stop:** Antigravity's file tool can't open keys and `.env` files, but a command it runs could. Look for that in the report's list of commands.
 - **Never for any helper:** the GitHub MCP, Chrome DevTools or Claude in Chrome, because they act as the user on real accounts. Playwright always runs `--isolated`, with no saved logins.
 
 If the guard blocks a call, don't strip the content out to sneak it through. Use a trusted helper or do the job with Claude.
@@ -51,16 +53,26 @@ The list is `~/.claude/helpers/blocklist.txt`: entries after `[untrusted-only]` 
 | Job | Command |
 |---|---|
 | Question | `helper ask [--agy\|--codex\|--grok] [--model <id>] [--file f]... [--out f] "prompt"` (`-` = stdin). Without a helper flag it goes to the hub: `--model smart\|fast\|gemini\|<id>` |
-| Coding | `helper code [--codex\|--agy\|--grok\|--gh] "task"` in a git repo. The helper edits a copy of HEAD with no git history, and you get a diff file. **Review the diff yourself**, `git apply <diff>`, run the tests yourself, then `helper code --clean <id>` |
+| Coding with Antigravity | `helper code --agy "task"` in a git repo. See "Antigravity coding jobs" below |
+| Coding with the others | `helper code [--codex\|--grok\|--gh] "task"` in a git repo. The helper edits a copy of HEAD with no git history, and you get a diff file. **Review the diff yourself**, `git apply <diff>`, run the tests yourself, then `helper code --clean <id>` |
 | GitHub's own models | `helper code --gh` spends Copilot credits, so ask first. Normally skip it |
 | By hand | `helper handoff [--file f]... [--copy] "task"` writes a prompt for the user to paste into Antigravity. Only for jobs that need its window or the user's eye |
 | Models, allowances | `helper models`, `helper status` |
 | Privacy dry run | `helper guard [--trusted] <path>…` or `… \| helper guard [--trusted] -` |
 
+## Antigravity coding jobs
+It works in the real project with full access, and `helper` reports what it did.
+1. **Start** it with `run_in_background`: even a small job takes 5 to 10 minutes, and it may take 25. Wait for the notice, and don't touch that project meanwhile, or your own edits land in its report and its undo.
+2. **Read the whole report:** the project diff, ignored files, changes elsewhere on the PC, the commands, and what was refused. Look at anything you didn't ask for, and at a command that started a server, pushed or opened a key file. Files other programs wrote at the same time are listed too.
+3. **Check the work** as you would any diff, and tell the user in a line or two what it changed, naming everything outside the project.
+4. **Undo**, if needed, with the `git apply -R` line it prints. That covers the project only: ignored files and files elsewhere have no undo. Uncommitted work from before the run is kept either way. Then `helper code --clean <id>`.
+
+The report can't see apps' own data (AppData), the inside of `node_modules`, or anything that isn't a file on this PC, such as a push or a web request.
+
 ## Antigravity rules
 Google's terms (read 2026-12-18) allow calling the unmodified `agy` program from another tool. These keep the account safe:
-- **Only through `helper`,** which refuses every MCP and browser tool for that run (the servers still start) and leaves the user's own Antigravity alone.
-- **Never in a loop, on a schedule or unwatched in the background.** The helper refuses a second run at the same time and more than 20 a day.
+- **Only through `helper`,** which refuses every MCP and browser tool for that run (the servers still start) and leaves the user's own Antigravity alone. Question and picture runs also get no commands and can't write outside their folder.
+- **Never in a loop or on a schedule,** and always wait for the result. The helper refuses a second run at the same time and more than 20 a day.
 - **Never touch its sign-in tokens** or route other tools through it, and never paste its logs: they hold the account email.
 - **Read `denied actions`** when the helper prints it: a refused step still reports success.
 - A question or code run costs about 2% of the weekly allowance, a picture about 3 to 4%. Both take about a minute. Ask for several pictures in one run with `--count`.
