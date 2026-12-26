@@ -25,10 +25,10 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { actions, between, dropPoints, savePoint, split, startWatch, summarise, watched } from './changes.mjs'
+import { NOT_COVERED, actions, between, conversationsSince, dropPoints, savePoint, split, startWatch, summarise, undoCommand, watched } from './changes.mjs'
 import { NAMES, TESTS, agyIds, codexIds, grokIds, modelChanges } from './models.mjs'
 import {
-  AGY_MODEL, AGY_PICTURE_MODEL, BRAIN, agyArgs, agyRunsToday, allowances, askCodex, askGrok, cleanEnv, copyImages, drop, findImages, grokEnv, grokExe, isPicture, runAgy, scratch,
+  AGY_MODEL, AGY_PICTURE_MODEL, BRAIN, agyArgs, agyLock, agyRunsToday, allowances, askCodex, askGrok, cleanEnv, copyImages, drop, findImages, grokEnv, grokExe, isPicture, runAgy, scratch,
 } from './vendors.mjs'
 
 const HOME = homedir()
@@ -532,55 +532,71 @@ const codeAgy = ({ root, task, model }) => {
   const texts = small.map(f => [f, readFileSync(join(root, f), 'utf8')]).filter(([, t]) => !t.slice(0, 8000).includes('\0'))
   guard({ paths: listed.map(f => join(root, f)), texts, tier: 'trusted' })
   if (small.length < listed.length) say(`note: too big to check for keys: ${listed.filter(f => !small.includes(f)).slice(0, 5).join(', ')}`)
-  if (process.env.HELPER_DRY_RUN) return console.log(JSON.stringify({ vendor: 'agy', root, args: agyArgs({ prompt: '<prompt>', mode: 'accept-edits', model: model ?? AGY_MODEL, timeoutS: 450, settings: 'settings.json', full: true }) }))
+  if (process.env.HELPER_DRY_RUN) return console.log(JSON.stringify({ vendor: 'agy', root, args: agyArgs({ prompt: '<prompt>', mode: 'accept-edits', model: model ?? AGY_MODEL, timeoutS: AGY_CODE_S, settings: 'settings.json', full: true }) }))
 
+  // Before anything else, so a job that may not run leaves no report and doesn't count.
+  const unlock = agyLock(DATA, agyRunsToday(readLog()))
+  try {
+    runCodeAgy({ id, root, task, model })
+  } finally {
+    unlock()
+  }
+}
+const AGY_CODE_S = 25 * 60 // even a small job took over 5 minutes
+const runCodeAgy = ({ id, root, task, model }) => {
   const before = savePoint(root, `${id}-before`)
-  const meta = { id, root, dir: null, model: model ?? 'agy-default', agy: true, task, startedMs: Date.now() }
-  writeJson(join(RUNS, `${id}.json`), meta)
+  writeJson(join(RUNS, `${id}.json`), { id, root, dir: null, model: model ?? 'agy-default', agy: true, task, startedMs: Date.now() })
   say('noting how the files are now (up to a minute)…')
   const area = watched()
-  const compare = startWatch({ ...area, roots: [...area.roots, resolve(root)] }) // the project too, when it sits in a folder left out
+  const watch = startWatch({ ...area, roots: [...area.roots, resolve(root)] }) // the project too, when it sits in a folder left out
   const prompt = `${task}\n\nRules: work directly in this folder, the real project. You may run commands and tests, and read or change files elsewhere when the task needs it. Don't commit or push unless the task says so, and stop every server you start. When done, reply with a short summary: what you changed, inside and outside this folder, what you checked, and anything left undone.`
   say(`running Antigravity in ${root}…`)
+  const started = Date.now()
   let run
   try {
-    run = runAgy({ dir: root, prompt, mode: 'accept-edits', model, timeoutS: 450, dataDir: DATA, runsToday: agyRunsToday(readLog()), full: true })
+    run = runAgy({ dir: root, prompt, mode: 'accept-edits', model, timeoutS: AGY_CODE_S, dataDir: DATA, full: true, closed: watch.envFiles, locked: true })
   } catch (err) {
     run = { status: 1, answer: '', denied: [], error: err.message, servedBy: `agy:${model ?? AGY_MODEL}` }
   }
 
-  // Each part on its own, so one that fails can't hide the others.
+  // Each part on its own, so one that fails can't hide the others. A part that failed is "unknown", never "none".
   const problems = []
-  const part = (what, get, fallback) => {
+  const part = (what, get) => {
     try {
       return get()
     } catch (err) {
       problems.push(`${what}: ${err.message.slice(0, 300)}`)
-      return fallback
+      return null
     }
   }
-  const list = part('files changed on the PC', compare, [])
-  const own = part('its own record', () => actions(run.conversationId, BRAIN), { commands: [], wrote: [], other: [], records: [] })
-  const inside = part('the project diff', () => between(root, before, savePoint(root, `${id}-after`)), { diff: '', stat: '', names: [], commits: '' })
-  const { ignored, outside } = split(list, root, inside.names)
+  const list = part('files changed on the PC', watch.changes)
+  const guessed = !run.conversationId
+  const own = part('its own record', () => actions(run.conversationId ?? conversationsSince(BRAIN, started), BRAIN)) ?? { commands: [], wrote: [], other: [], records: [] }
+  const inside = part('the project diff', () => {
+    const after = savePoint(root, `${id}-after`, before)
+    return { ...between(root, before, after), skipped: [...new Set([...before.skipped, ...after.skipped])] }
+  })
+  const { ignored, repo, outside } = split(list ?? [], root, inside?.names ?? [])
   const diffFile = join(RUNS, `${id}.diff`)
   const fullList = join(RUNS, `${id}.changes.txt`)
-  writeFileSync(diffFile, inside.diff)
-  writeFileSync(fullList, [...list.map(c => `${c.kind} ${c.path}`), '', 'Commands:', ...own.commands, ''].join('\n'))
-  const show = (title, lines, max = 40) => console.log(`\n## ${title}\n${lines.length ? lines.slice(0, max).map(l => `- ${l}`).join('\n') : '(none)'}${lines.length > max ? `\n- …and ${lines.length - max} more, in ${fullList}` : ''}`)
+  if (inside) writeFileSync(diffFile, inside.diff)
+  writeFileSync(fullList, [...(list ?? ['(unknown)']).map(c => (c.path ? `${c.kind} ${c.path}` : c)), '', 'Commands:', ...(own.records.length ? own.commands : ['(unknown)']), ''].join('\n'))
+  const show = (title, known, lines, max = 40) => console.log(`\n## ${title}\n${!known ? '(unknown)' : lines.length ? lines.slice(0, max).map(l => `- ${l}`).join('\n') : '(none)'}${lines.length > max ? `\n- …and ${lines.length - max} more, in ${fullList}` : ''}`)
   console.log(`## Antigravity summary (${run.error ? 'did not finish cleanly' : 'finished'})\n${run.answer || '(no answer)'}`)
   if (run.error) console.log(`\n## Error\n${run.error}`)
-  if (problems.length) show('This report is incomplete', problems)
-  console.log(`\n## Changed in the project\n${inside.stat || '(none)'}${inside.commits ? `\n\nCommits: ${inside.commits}` : ''}`)
-  show('Changed in the project, but ignored by git (no undo)', summarise(ignored, own.wrote))
-  show('Changed elsewhere on the PC (no undo; other programs running at the time show up too)', summarise(outside, own.wrote))
-  show('Commands it ran', own.commands.map(c => c.replace(/\s+/g, ' ').slice(0, 300)))
-  if (own.other.length) show('Other tools it used', own.other)
-  if (run.denied.length) show('Refused', run.denied.map(d => (typeof d === 'string' ? d : JSON.stringify(d))))
-  if (!own.records.length) console.log('\nIts own record was not found, so the commands are unknown.')
-  console.log(`\nNot covered: apps' own data (AppData), inside node_modules, and what a command did beyond this PC's files.`)
-  console.log(`\nDiff: ${diffFile}\nUndo its changes in the project: git apply -R "${diffFile}"\nForget the save points: helper code --clean ${id}`)
-  log({ cmd: 'code', agy: true, model: run.servedBy, id, root, exit: run.error ? 1 : 0, diffChars: inside.diff.length, commands: own.commands.length, outside: outside.length, task: task.slice(0, 80) })
+  if (problems.length) show('This report is incomplete', true, problems)
+  console.log(`\n## Changed in the project\n${inside ? inside.stat || '(none)' : '(unknown)'}${inside?.commits ? `\n\nCommits: ${inside.commits}` : ''}`)
+  if (inside?.skipped.length) show('Git could not read these, so they are not in the diff or the undo', true, inside.skipped)
+  show(inside ? 'Changed in the project, but ignored by git (no undo)' : 'Changed in the project (no diff, so no undo)', list, summarise(ignored, own.wrote))
+  show('Changed in its .git folder: branches, stashes, hooks, settings (no undo)', list, repo.map(c => `${c.kind === 'A' ? 'new' : c.kind === 'D' ? 'deleted' : 'changed'}: ${c.path.replace(/\\/g, '/').slice(resolve(root).length + 1)}`))
+  show('Changed elsewhere on the PC (no undo; other programs running at the time show up too)', list, summarise(outside, own.wrote))
+  show(`Commands it ran${guessed && own.records.length ? ' (it was cut off, so these come from every conversation begun since it started)' : ''}`, own.records.length, own.commands.map(c => c.replace(/\s+/g, ' ').slice(0, 300)))
+  if (own.other.length) show('Other tools it used', true, own.other)
+  if (run.denied.length) show('Refused', true, run.denied.map(d => (typeof d === 'string' ? d : JSON.stringify(d))))
+  console.log(`\nNot covered: ${NOT_COVERED}.`)
+  if (inside) console.log(`\nDiff: ${diffFile}${inside.diff.length ? `\nUndo its changes in the project: ${undoCommand(root, diffFile)}` : ''}`)
+  console.log(`Forget the save points: helper code --clean ${id}`)
+  log({ cmd: 'code', agy: true, model: run.servedBy, id, root, exit: run.error ? 1 : 0, diffChars: inside?.diff.length ?? 0, commands: own.commands.length, outside: outside.length, task: task.slice(0, 80) })
   if (run.error || problems.length) process.exitCode = 1
 }
 

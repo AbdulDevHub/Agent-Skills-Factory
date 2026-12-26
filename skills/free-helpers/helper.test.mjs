@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { actions, between, dropPoints, isOwn, savePoint, split, startWatch, summarise } from './changes.mjs'
+import { actions, between, conversationsSince, dropPoints, isOwn, savePoint, split, startWatch, summarise, undoCommand } from './changes.mjs'
 import { agyIds, codexIds, grokIds, modelChanges, TESTS } from './models.mjs'
 import { agyArgs, agySettings, copyImages, findImages, hideEmails, parseAgy, refusals, runAgy, writeDenies } from './vendors.mjs'
 
@@ -118,35 +118,72 @@ test('Antigravity coding jobs: commands and all files are open, MCP tools and ke
   assert.match(bad.stderr, /hard-coded secret/)
 })
 
+// Runs the exact command that is printed, from a subfolder.
+const undo = (root, d) => {
+  const f = join(dir, 'undo.diff')
+  writeFileSync(f, d.diff)
+  mkdirSync(join(root, 'some', 'where'), { recursive: true })
+  const r = spawnSync(undoCommand(root, f), { cwd: join(root, 'some', 'where'), shell: true, encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+}
 for (const crlf of ['false', 'true']) {
-  test(`undo point (autocrlf ${crlf}): uncommitted work survives, and the diff undoes exactly what came after`, () => {
+  test(`undo point (autocrlf ${crlf}): uncommitted work survives, and every byte comes back`, () => {
     const root = project(`undo-${crlf}`, crlf)
-    writeFileSync(join(root, 'a.txt'), 'one\r\nMINE\r\n')
+    const mine = {
+      'a.txt': Buffer.from('one\r\nMINE\r\n'), 'untracked.sh': Buffer.from('mine\ntoo\n'), 'latin.txt': Buffer.from([0x63, 0x61, 0x66, 0xe9, 10]),
+      'doc.rtf': Buffer.from('{\\rtf1 mine}\n'), 'paper.pdf': Buffer.from('%PDF-1.4\nmine\n'), 'gone.txt': Buffer.from('bye\n'),
+    }
+    for (const [f, b] of Object.entries(mine)) writeFileSync(join(root, f), b)
     writeFileSync(join(root, 'staged.txt'), 'staged\n')
     git(root, 'add', 'staged.txt')
-    writeFileSync(join(root, 'untracked.txt'), 'mine too\n')
     const status = git(root, 'status', '--porcelain')
     const before = savePoint(root, 'x-before')
     assert.equal(git(root, 'status', '--porcelain'), status, 'saving must not touch the tree or what is staged')
     // The helper changes, deletes, adds and even commits.
-    writeFileSync(join(root, 'a.txt'), 'one\r\nMINE\r\nTHEIRS\r\n')
-    writeFileSync(join(root, 'untracked.txt'), 'overwritten\n')
+    for (const f of Object.keys(mine)) writeFileSync(join(root, f), 'THEIRS é\n')
     writeFileSync(join(root, 'picture.bin'), Buffer.from([0, 1, 2, 255]))
     rmSync(join(root, 'gone.txt'))
     git(root, 'add', '-A')
     git(root, 'commit', '-qm', 'theirs')
-    const d = between(root, before, savePoint(root, 'x-after'))
-    assert.deepEqual(d.names.sort(), ['a.txt', 'gone.txt', 'picture.bin', 'untracked.txt'])
+    const d = between(root, before, savePoint(root, 'x-after', before))
+    assert.deepEqual(d.names.sort(), [...Object.keys(mine), 'picture.bin'].sort())
     assert.match(d.commits, /theirs/)
-    writeFileSync(join(dir, 'undo.diff'), d.diff)
-    git(root, 'apply', '-R', join(dir, 'undo.diff'))
-    assert.equal(readFileSync(join(root, 'a.txt'), 'utf8'), 'one\r\nMINE\r\n')
-    assert.equal(readFileSync(join(root, 'untracked.txt'), 'utf8').trim(), 'mine too')
-    assert.ok(existsSync(join(root, 'gone.txt')) && !existsSync(join(root, 'picture.bin')))
+    undo(root, d)
+    for (const [f, b] of Object.entries(mine)) assert.deepEqual(readFileSync(join(root, f)), b, f)
+    assert.ok(!existsSync(join(root, 'picture.bin')))
     dropPoints(root, 'x')
     assert.equal(git(root, 'for-each-ref', 'refs/helper'), '')
   })
 }
+
+test('undo point: a changed .gitignore can\'t make the undo delete ignored files, or lose files', () => {
+  const root = project('ignores')
+  writeFileSync(join(root, '.gitignore'), 'build/\nlocal.db\n')
+  writeFileSync(join(root, 'local.db'), 'precious')
+  mkdirSync(join(root, 'build'))
+  mkdirSync(join(root, 'out'))
+  writeFileSync(join(root, 'build', 'b.js'), 'built')
+  writeFileSync(join(root, 'out', 'f.txt'), 'mine')
+  const before = savePoint(root, 'g-before')
+  writeFileSync(join(root, '.gitignore'), 'out/\n')
+  writeFileSync(join(root, 'local.db'), 'precious, changed')
+  const d = between(root, before, savePoint(root, 'g-after', before))
+  assert.deepEqual(d.names, ['.gitignore'])
+  undo(root, d)
+  assert.equal(readFileSync(join(root, 'local.db'), 'utf8'), 'precious, changed')
+  assert.ok(existsSync(join(root, 'build', 'b.js')) && existsSync(join(root, 'out', 'f.txt')))
+})
+
+test('undo point: a folder git can\'t read is named, and the rest still counts', () => {
+  const root = project('odd')
+  const before = savePoint(root, 'o-before')
+  mkdirSync(join(root, 'inner'))
+  git(join(root, 'inner'), 'init', '-q')
+  writeFileSync(join(root, 'z.txt'), 'new')
+  const after = savePoint(root, 'o-after', before)
+  assert.deepEqual(between(root, before, after).names, ['z.txt'])
+  assert.match(after.skipped.join(), /inner/)
+})
 
 test('undo point: a project with no commit yet', () => {
   const root = join(dir, 'fresh')
@@ -154,7 +191,7 @@ test('undo point: a project with no commit yet', () => {
   git(root, 'init', '-q')
   const before = savePoint(root, 'y-before')
   writeFileSync(join(root, 'n.txt'), 'x')
-  assert.deepEqual(between(root, before, savePoint(root, 'y-after')).names, ['n.txt'])
+  assert.deepEqual(between(root, before, savePoint(root, 'y-after', before)).names, ['n.txt'])
 })
 
 test('cleaning up a job never deletes a project, whatever its record says', () => {
@@ -175,7 +212,11 @@ test('change report: new, changed, deleted and moved files are all found, and no
   const at = join(dir, 'pc')
   for (const f of ['same.txt', 'edit.txt', 'delete.txt', 'move.txt', 'sub/deep/back-dated.txt', 'skipped/x.txt', 'node_modules/p/x.js']) file(`pc/${f}`, 'start')
   symlinkSync(at, join(at, 'sub', 'loop'), 'junction')
-  const done = startWatch({ roots: [at], skip: [join(at, 'skipped')], skipNames: ['node_modules'] })
+  file('pc/app/.env', 'x')
+  file('pc/app/.env.example', 'x')
+  const { changes: done, envFiles } = startWatch({ roots: [at], skip: [join(at, 'skipped')], skipNames: ['node_modules'] })
+  assert.deepEqual(envFiles, [join(at, 'app', '.env')])
+  assert.ok(JSON.parse(agySettings(dir, true, envFiles)).permissions.deny.some(r => /^read_file\(\/.*\/pc\/app\/\.env\)$/.test(r)))
   writeFileSync(join(at, 'edit.txt'), 'changed')
   rmSync(join(at, 'delete.txt'))
   renameSync(join(at, 'move.txt'), join(at, 'moved.txt'))
@@ -187,15 +228,18 @@ test('change report: new, changed, deleted and moved files are all found, and no
 })
 
 test('change report: program noise is left out, real settings are not', () => {
-  for (const p of ['C:\\Users\\x\\.claude\\projects\\p\\1.jsonl', 'C:\\Users\\x\\.gemini\\antigravity-cli\\brain\\1\\a.md', 'C:\\p\\.git\\objects\\ab\\cd']) assert.ok(isOwn(p), p)
-  for (const p of ['C:\\Users\\x\\.claude\\settings.json', 'C:\\Users\\x\\.claude\\projects\\p\\memory\\MEMORY.md', 'C:\\Users\\x\\.gemini\\antigravity-cli\\settings.json', 'C:\\Users\\x\\.claude\\helpers\\blocklist.txt', 'C:\\p\\.git\\HEAD']) assert.ok(!isOwn(p), p)
+  const own = p => isOwn(p, 'C:\\Users\\x')
+  for (const p of ['C:\\Users\\x\\.claude\\projects\\p\\1.jsonl', 'C:\\Users\\x\\.gemini\\antigravity-cli\\brain\\1\\a.md', 'C:\\p\\.git\\objects\\ab\\cd']) assert.ok(own(p), p)
+  for (const p of ['.claude\\settings.json', '.claude\\projects\\p\\memory\\MEMORY.md', '.gemini\\antigravity-cli\\settings.json', '.gemini\\antigravity-cli\\builtin\\skills\\a.md', '.gemini\\antigravity-ide\\mcp_config.json', '.claude\\helpers\\blocklist.txt', 'code\\.claude\\cache\\x']) assert.ok(!own(`C:\\Users\\x\\${p}`), p)
+  assert.ok(!own('C:\\p\\.git\\HEAD'))
 })
 
 test('change report: ignored files in the project and files outside it are told apart, big folders are one line', () => {
   const c = (kind, path) => ({ kind, path })
   const many = Array.from({ length: 9 }, (_, i) => c('A', `C:\\out\\f${i}`))
-  const { ignored, outside } = split([c('M', 'C:\\p\\a.txt'), c('A', 'C:\\p\\build\\b.js'), c('M', 'C:\\p\\.git\\HEAD'), c('M', 'C:\\p2\\c.txt'), c('M', 'C:\\p2\\.git\\HEAD'), ...many], 'C:/p', ['a.txt'])
+  const { ignored, repo, outside } = split([c('M', 'C:\\p\\.git\\index'), c('A', 'C:\\p\\.git\\hooks\\pre-commit'), c('M', 'C:\\p\\a.txt'), c('A', 'C:\\p\\build\\b.js'), c('M', 'C:\\p\\.git\\HEAD'), c('M', 'C:\\p2\\c.txt'), c('M', 'C:\\p2\\.git\\HEAD'), ...many], 'C:/p', ['a.txt'])
   assert.deepEqual(ignored.map(x => x.path), ['C:\\p\\build\\b.js'])
+  assert.deepEqual(repo.map(x => x.path), ['C:\\p\\.git\\hooks\\pre-commit', 'C:\\p\\.git\\HEAD'])
   assert.deepEqual(summarise(outside, ['c:/p2/C.txt']), ['changed: C:/p2/c.txt (its file tool)', 'C:/p2/.git/: 1 changed', 'C:/out/: 9 new'])
 })
 
@@ -208,6 +252,10 @@ test('change report: commands and written files come from its record, its subage
   const did = actions('m', brain)
   assert.deepEqual([did.commands, did.wrote, did.records.length], [['npm test', 'git push'], ['C:\\w.txt'], 2])
   assert.deepEqual(actions(undefined, brain).records, [])
+  assert.equal(actions(conversationsSince(brain, 0), brain).commands.length, 2)
+  assert.deepEqual(conversationsSince(brain, Date.now() + 60000), [])
+  file('brain3/m/.system_generated/logs/transcript_full.jsonl', call('run_command', { CommandLine: 'the whole command' }))
+  assert.ok(actions('m', brain).commands.includes('the whole command'))
 })
 
 test('Antigravity settings for questions and pictures deny MCP and browser tools, every command, and secret files', () => {
@@ -229,6 +277,19 @@ test('Antigravity settings for questions and pictures deny MCP and browser tools
   assert.ok(rules.some(r => r.endsWith('/.ssh)') || r.endsWith('/.claude)')))
   // Neither the copy, nor a folder it sits in, may be denied.
   assert.ok(!rules.some(r => mine.startsWith(r.slice(0, -1) + '/') || r === mine))
+})
+
+test('Antigravity coding jobs: one that may not run leaves no save point, report or log entry', () => {
+  const root = project('busy')
+  const data = join(dir, 'busy-data')
+  mkdirSync(data)
+  writeFileSync(join(data, 'agy.lock'), String(process.pid))
+  const r = spawnSync(process.execPath, [HELPER, 'code', '--agy', 'hi'], { cwd: root, encoding: 'utf8', env: { ...process.env, HELPER_TEST: '1', HELPER_DATA: data } })
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /already running/)
+  assert.equal(r.stdout, '')
+  assert.equal(git(root, 'for-each-ref', 'refs/helper'), '')
+  assert.ok(!existsSync(join(data, 'log.jsonl')) && existsSync(join(data, 'agy.lock')))
 })
 
 test('Antigravity: a second run and a loop are refused before it starts', () => {

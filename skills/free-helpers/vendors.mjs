@@ -79,7 +79,8 @@ export const writeDenies = dir => {
   rules.push(`write_file(${rulePath(join(own, 'antigravity-cli', 'settings.json'))})`)
   return rules
 }
-export const agySettings = (dir, full = false) => JSON.stringify({
+// closed: .env files known by full path. The bare names only cover the folder it works in.
+export const agySettings = (dir, full = false, closed = []) => JSON.stringify({
   allowNonWorkspaceAccess: full,
   enableTerminalSandbox: !full,
   permissions: {
@@ -88,6 +89,7 @@ export const agySettings = (dir, full = false) => JSON.stringify({
       'mcp(*)', 'execute_url(*)', ...(full ? [] : ['command(*)']),
       'read_file(.env)', 'read_file(.env.*)',
       ...['.ssh', '.aws', '.codex', '.grok', '.copilot', '.claude/helpers/config.json', '.claude/.credentials.json', '.gemini/oauth_creds.json'].map(p => `read_file(${rulePath(HOME)}/${p})`),
+      ...closed.map(p => `read_file(${rulePath(p)})`),
       ...(full ? [] : writeDenies(dir)),
     ],
     ask: [],
@@ -102,7 +104,7 @@ const alive = pid => {
   }
 }
 // One run at a time, and not more than a day's worth: the terms ban unattended loops.
-const agyLock = (dataDir, runsToday) => {
+export const agyLock = (dataDir, runsToday) => {
   if (runsToday >= AGY_DAILY_LIMIT) throw new Error(`Antigravity already ran ${runsToday} times in 24 hours; that looks like a loop, so it stops here`)
   const lock = join(dataDir, 'agy.lock')
   mkdirSync(dataDir, { recursive: true })
@@ -124,9 +126,9 @@ export const agyArgs = ({ prompt, mode, model, timeoutS, settings, full = false 
   ...(full ? [] : ['--sandbox']), '--settings', settings,
 ]
 
-export const runAgy = ({ dir, prompt, mode = 'plan', model = AGY_MODEL, timeoutS = 290, dataDir, runsToday = 0, full = false }) => {
+export const runAgy = ({ dir, prompt, mode = 'plan', model = AGY_MODEL, timeoutS = 290, dataDir, runsToday = 0, full = false, closed = [], locked = false }) => {
   let text = prompt
-  const unlock = agyLock(dataDir, runsToday)
+  const unlock = locked ? () => {} : agyLock(dataDir, runsToday)
   const aside = scratch('settings') // a file, because the rules are too long for the command line
   try {
     if (prompt.length > MAX_ARG) {
@@ -136,7 +138,7 @@ export const runAgy = ({ dir, prompt, mode = 'plan', model = AGY_MODEL, timeoutS
       text = `Read ${full ? file : 'PROMPT.md in this folder'} in full and do exactly what it says. Put your whole answer in your reply, not in a file.`
     }
     const settings = join(aside, 'settings.json')
-    writeFileSync(settings, agySettings(dir, full))
+    writeFileSync(settings, agySettings(dir, full, closed))
     const run = spawnSync('agy', agyArgs({ prompt: text, mode, model, timeoutS, settings, full }), {
       cwd: dir, env: cleanEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
       timeout: (timeoutS + 60) * 1000, maxBuffer: 64 * 1024 * 1024,

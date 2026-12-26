@@ -65,9 +65,9 @@ It works in the real project with full access, and `helper` reports what it did.
 1. **Start** it with `run_in_background`: even a small job takes 5 to 10 minutes, and it may take 25. Wait for the notice, and don't touch that project meanwhile, or your own edits land in its report and its undo.
 2. **Read the whole report:** the project diff, ignored files, changes elsewhere on the PC, the commands, and what was refused. Look at anything you didn't ask for, and at a command that started a server, pushed or opened a key file. Files other programs wrote at the same time are listed too.
 3. **Check the work** as you would any diff, and tell the user in a line or two what it changed, naming everything outside the project.
-4. **Undo**, if needed, with the `git apply -R` line it prints. That covers the project only: ignored files and files elsewhere have no undo. Uncommitted work from before the run is kept either way. Then `helper code --clean <id>`.
+4. **Undo**, if needed, with the undo line it prints, exactly as printed. That covers the project only: ignored files, its `.git` folder and files elsewhere have no undo. In a project whose `.gitattributes` sets line endings, a restored file may come back with those. Uncommitted work from before the run is kept either way. Then `helper code --clean <id>`.
 
-The report can't see apps' own data (AppData), the inside of `node_modules`, or anything that isn't a file on this PC, such as a push or a web request.
+Its last lines name what it can't see, such as installed programs, apps' own data (AppData) and anything that isn't a file. "(unknown)" means that part failed, never that nothing changed.
 
 ## Antigravity rules
 Google's terms (read 2026-12-18) allow calling the unmodified `agy` program from another tool. These keep the account safe:
