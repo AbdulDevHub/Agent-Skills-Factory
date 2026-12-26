@@ -33,9 +33,10 @@ export const watched = (home = HOME) => {
 // Files that Claude Code, Antigravity and this helper write for themselves during any run. Only these exact places: a wider
 // pattern would hide a changed setting.
 const OWN = [
-  /^\/\.gemini\/antigravity-cli\/(brain|conversations|log|cache|implicit|annotations|presence|daemon|media_cas|persistent_terminals|crashes|updater)\//,
+  /^\/\.gemini\/antigravity-cli\/(brain|conversations|log|cache|mcp|implicit|annotations|presence|daemon|media_cas|persistent_terminals|crashes|updater)\//,
   /^\/\.gemini\/antigravity-cli\/(conversation_summaries\.db[^/]*|cli\.log|history\.jsonl|last_check\.timestamp|[^/]+\.pb|[^/]+\.pbtxt)$/,
   /^\/\.gemini\/config\/clean-view-state\//,
+  /^\/\.config\/configstore\/(update-notifier-)?firebase-tools\.json$/, // its Firebase tool server, at every start
   /^\/\.claude\/(file-history|sessions|session-env|shell-snapshots|telemetry|cache|debug|ide|jobs|daemon|paste-cache|todos)\//,
   /^\/\.claude\/projects\/.*(\.jsonl|\/tool-results\/.*)$/,
   /^\/\.claude\/skills\/synced\/[^/]+\/(\.last-complete-round|manifest\.json)$/,
