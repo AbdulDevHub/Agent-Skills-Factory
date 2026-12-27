@@ -17,8 +17,8 @@ import { dirname, join } from 'node:path'
 const FILE = join(homedir(), '.claude', 'toolbox', 'upgrades.json')
 const KINDS = ['rule', 'memory', 'permission', 'hook', 'skill', 'skill-tweak', 'agent', 'mod', 'boost', 'escalate']
 const DAY = 86_400_000
-// Rows the Toolbox rebuilds itself: many finds, chats or notes in one.
-const isGroup = item => ['digest', 'chats', 'studio'].includes(item.kind)
+// Rows the Toolbox rebuilds itself: many finds, chats, notes or memories in one.
+const isGroup = item => ['digest', 'chats', 'studio', 'memories'].includes(item.kind)
 // The setup's repos. Saved automatically after each reply: the first two by hooks/save-setup.mjs, the skills by sync-skills.ps1.
 const REPOS = [join('.claude'), join('.claude', 'agents', 'studio'), join('.agents')]
 // Not setup: the inbox itself, and what Claude remembers about projects.

@@ -32,7 +32,7 @@ export const defaults = () => ({ claude: join(homedir(), '.claude'), temp: join(
 
 // ---------------------------------------------------------------- READING
 
-const ls = dir => {
+export const ls = dir => {
   try {
     return readdirSync(dir, { withFileTypes: true })
   } catch (error) {
@@ -54,7 +54,7 @@ const clip = (text, max = 240) => {
 }
 
 // Calls `see` with each record until it returns false. Throws on a line that is not JSON.
-const eachRecord = async (file, see) => {
+export const eachRecord = async (file, see) => {
   const input = createReadStream(file, 'utf8')
   const lines = createInterface({ input, crlfDelay: Infinity })
   try {
@@ -73,7 +73,7 @@ const toolNames = rec =>
     : []
 
 // How many prompts a user record holds: typed text, an image, a real command, an answer to a question.
-const promptsIn = content => {
+export const promptsIn = content => {
   const text = textOf(content).trim()
   const command = /<command-name>\/?([^<\s]+)/.exec(text)?.[1]
   const blocks = Array.isArray(content) ? content : []
@@ -134,7 +134,7 @@ const didSubagentsEdit = async folder => {
   return false
 }
 
-const readInbox = claude => {
+export const readInbox = claude => {
   const file = join(claude, 'toolbox', 'upgrades.json')
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined
 }
