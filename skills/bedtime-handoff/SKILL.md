@@ -63,8 +63,9 @@ Done when each next step could be started by someone who never saw this conversa
 1. Stage the work and the handoff file by name. Leave out files that look unrelated or private, and list them in the final reply, since the cloud session will not have them.
 2. Look through `git diff --cached` and any commits not yet pushed for secrets and personal information. If something looks private, stop and ask before committing or pushing.
 3. Commit with the `gitmoji-commit` skill if it is available, otherwise in the repo's own style. That skill ends without pushing; here the user asked for the push, so carry on to the next item. Mark unfinished work as work in progress. If a hook fails, fix the cause; never skip the hook.
-4. Push with `git push -u origin <branch>`, using the GitHub remote's name if it is not `origin`. Never force. If the push is rejected, stop and report it; pulling or merging is the user's call.
-5. Check the push:
+4. If the work is unfinished and the branch is a `main` branch that deploys (GitHub Pages, Vercel, Render, a deploy workflow), stop and ask the user before pushing, because the push would put it live. If you cannot tell whether it deploys, say so and ask.
+5. Push with `git push -u origin <branch>`, using the GitHub remote's name if it is not `origin`. Never force. If the push is rejected, stop and report it; pulling or merging is the user's call.
+6. Check the push:
 
 ```bash
 git rev-parse HEAD
