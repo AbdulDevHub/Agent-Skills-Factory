@@ -23,7 +23,8 @@
         "./skills/gitmoji-commit",
         "./skills/humanizer",
         "./skills/web-seo-optimization",
-        "./skills/free-helpers"
+        "./skills/free-helpers",
+        "./skills/bedtime-handoff"
       ]
     }
   ]
