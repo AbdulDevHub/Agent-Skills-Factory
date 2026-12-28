@@ -6,7 +6,6 @@ Skills marked "modified" carry my own edits, so they live in git too. Update eve
 
 | Skill | Source Repo | What it does | Install command |
 | --- | --- | --- | --- |
-| `vercel-react-best-practices` | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) (`react-best-practices`) | Large rule set of React/Next.js performance and correctness best practices (rendering, async, bundling, server components). | `npx skills add vercel-labs/agent-skills --skill react-best-practices` |
 | `skill-creator-plus` (active) | [robonuggets/skill-creator-plus](https://github.com/robonuggets/skill-creator-plus) | Audits skills against Anthropic's authoring rules (pass/fail per rule with file:line evidence, stdlib Python validator); changes nothing until approved. MIT. | `npx skills add robonuggets/skill-creator-plus -g -a claude-code -y` |
 
 ## Install everything at once

@@ -2,9 +2,5 @@
     "skill-creator-plus":  {
                                "fingerprint":  "675fce3420dc46827cee4d2502f9a008de1afede",
                                "lockHash":  "13446e8bb45c2d656c393ecf0948c9b2379296ad"
-                           },
-    "vercel-react-best-practices":  {
-                                        "fingerprint":  "bce93ac34a8c4c2b963ddf95ef4221a5b0b26698",
-                                        "lockHash":  "343db72180d05814949fef7d46be96b5c6ee86b3"
-                                    }
+                           }
 }

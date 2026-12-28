@@ -69,7 +69,7 @@ This repo is also my live `~/.agents` folder, so it manages skills I didn't writ
 - **Updates three-way merge.** [`scripts/update-skills.ps1`](./scripts/update-skills.ps1) runs `npx skills update`, then merges upstream changes into each locally edited skill with `git merge-file` (old upstream as the base, fetched by its locked tree hash). Clean merges are committed; conflicts are left as `<<<<<<<` markers.
 - **Everything is pinned.** Unmodified external skills are gitignored and recorded in `.skill-lock.json`, so `npx skills experimental_install` restores the exact set, like `npm ci`.
 
-Unmodified external skills (React performance rules, skill authoring) are listed with sources in [External Skills.md](./External%20Skills.md).
+Unmodified external skills (skill authoring) are listed with sources in [External Skills.md](./External%20Skills.md).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File ~/.agents/scripts/update-skills.ps1
