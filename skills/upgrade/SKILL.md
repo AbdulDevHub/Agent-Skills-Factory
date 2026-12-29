@@ -112,7 +112,7 @@ Also when the user asks for it in chat. Work on one project per session, startin
 
 Also when the user asks for it in chat without an item, with or without waiting notes.
 
-1. `target` is the studio. For `video`, read `~/.claude/frame-foundry/.claude/skills/upgrade-studio/SKILL.md` and follow it.
+1. `target` is the studio. For `video`, read `~/.claude/ai-village/studios/frame-foundry/.claude/skills/upgrade-studio/SKILL.md` and follow it.
 2. For `slides`, `documents`, `illustrations` (Picture Studio) and `models` (Blender Studio), read `~/.claude/reference/studio-notes/UPGRADE.md` and follow it. Praise only is no reason to stop: its step 2 finds the next gain.
 3. One studio per session. If several were picked, ask which goes first and leave the rest open.
 4. Don't record the item: its row follows the notes files, and goes once every note is sorted.
