@@ -79,6 +79,20 @@ const log = entry => {
   appendFileSync(join(DATA, 'log.jsonl'), `${JSON.stringify({ ts: new Date().toISOString(), cwd: process.cwd(), ...entry })}\n`)
 }
 
+// A line when a call starts and one when it ends, however it ends, so AI Village can show it while it runs.
+// Never the prompt. log.jsonl stays the record that usage is counted from.
+const live = (ai, cmd) => {
+  const id = randomBytes(6).toString('hex')
+  const put = entry => {
+    try {
+      mkdirSync(DATA, { recursive: true })
+      appendFileSync(join(DATA, 'live.jsonl'), `${JSON.stringify({ ts: new Date().toISOString(), ...entry })}\n`)
+    } catch {} // only for show: never a reason for a call to fail
+  }
+  put({ event: 'start', id, ai, cmd, cwd: process.cwd(), session: process.env.CLAUDE_CODE_SESSION_ID, pid: process.pid })
+  process.on('exit', () => put({ event: 'end', id }))
+}
+
 const readLog = () => {
   const file = join(DATA, 'log.jsonl')
   return (existsSync(file) ? readFileSync(file, 'utf8').split('\n') : []).filter(Boolean).map(readJsonLine).filter(Boolean)
@@ -326,6 +340,7 @@ const askVendor = ({ vendor, flags, prompt, text }) => {
   let run
   try {
     say(`asking ${vendor}…`)
+    live({ agy: 'antigravity', codex: 'chatgpt', grok: 'grok' }[vendor], 'ask')
     if (vendor === 'agy') run = runAgy({ dir, prompt: full, model: flags.model, dataDir: DATA, runsToday: agyRunsToday(readLog()) })
     else run = (vendor === 'codex' ? askCodex : askGrok)({ dir, prompt: full, model: flags.model })
   } finally {
@@ -384,6 +399,7 @@ const image = async argv => {
       'When done, reply with one line per picture saying what it shows.',
     ].filter(Boolean).join('\n\n')
     if (process.env.HELPER_DRY_RUN) return console.log(JSON.stringify(agyArgs({ prompt: task, mode: 'accept-edits', model: flags.model ?? AGY_PICTURE_MODEL, timeoutS: 290, settings: 'settings.json' })))
+    live('antigravity', 'image')
     say(`making ${count} picture${count > 1 ? 's' : ''} with Nano Banana…`)
     run = runAgy({ dir, prompt: task, mode: 'accept-edits', model: flags.model ?? AGY_PICTURE_MODEL, timeoutS: 120 + 90 * count, dataDir: DATA, runsToday: agyRunsToday(readLog()) })
     saved = copyImages(findImages(run.conversationId, started), resolve(fixPath(flags.out)), name)
@@ -415,6 +431,7 @@ const ask = async argv => {
   ]
   let model = modelFor(flags.model ?? 'smart')
   const base = await ensureHub()
+  live('hub', 'ask')
   const send = m => hubFetch(base, '/chat/completions', {
     method: 'POST',
     body: JSON.stringify({ model: m, messages, ...(flags['max-tokens'] ? { max_tokens: Number(flags['max-tokens']) } : {}) }),
@@ -484,6 +501,7 @@ const runGrok = ({ id, root, dir, env, task, model }) => {
   if (model) args.push('--model', model)
   writeJson(join(RUNS, `${id}.json`), { id, root, dir, model: model ?? 'grok-default', grok: true, task, startedMs: Date.now() })
   if (git(['status', '--porcelain'], root)) say('note: your uncommitted changes are not in the helper copy (it starts from HEAD)')
+  live('grok', 'code')
   say(`running Grok Build (${model ?? 'default model'}) in ${dir}…`)
   const run = spawnSync(grokExe(), args, { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30 * 60 * 1000, maxBuffer: 64 * 1024 * 1024 })
   run.model = `grok:${model ?? 'default'}`
@@ -513,6 +531,7 @@ const runCodex = ({ id, root, dir, env, task, model }) => {
   args.push('-')
   writeJson(join(RUNS, `${id}.json`), { id, root, dir, model: model ?? 'codex-default', codex: true, task, startedMs: Date.now() })
   if (git(['status', '--porcelain'], root)) say('note: your uncommitted changes are not in the helper copy (it starts from HEAD)')
+  live('chatgpt', 'code')
   say(`running Codex CLI (${model ?? 'default model'}) in ${dir}…`)
   // codex is a .cmd shim on Windows, so it needs shell:true; Node doesn't quote args then, so quote any with spaces or quotes.
   const winQuote = a => (/[\s"&|<>^]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)
@@ -537,6 +556,7 @@ const codeAgy = ({ root, task, model }) => {
   // Before anything else, so a job that may not run leaves no report and doesn't count.
   const unlock = agyLock(DATA, agyRunsToday(readLog()))
   try {
+    live('antigravity', 'code')
     runCodeAgy({ id, root, task, model })
   } finally {
     unlock()
@@ -717,6 +737,7 @@ const code = async argv => {
     }
     writeJson(join(RUNS, `${id}.json`), { id, root, dir, model, gh: !!flags.gh, task, startedMs: Date.now() })
     if (git(['status', '--porcelain'], root)) say('note: your uncommitted changes are not in the helper copy (it starts from HEAD)')
+    live('copilot', 'code')
     say(`running Copilot CLI (${flags.gh ? `GitHub ${model}` : model}) in ${dir}…`)
     run = spawnSync('copilot', args, { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30 * 60 * 1000, maxBuffer: 64 * 1024 * 1024 })
     run.model = model

@@ -37,6 +37,24 @@ for (const v of ['agy', 'codex', 'grok']) {
   })
 }
 
+test('a call leaves a start and an end line, also when it fails, and never its prompt', () => {
+  const data = join(dir, 'live-data')
+  // an empty PATH, so there is no Codex to start: the call fails after it began
+  const pathKey = Object.keys(process.env).find(k => /^path$/i.test(k))
+  const r = helper(['ask', '--codex', 'SECRET_PROMPT'], { HELPER_DRY_RUN: '', HELPER_DATA: data, [pathKey]: dir, CLAUDE_CODE_SESSION_ID: 'sess-1' })
+  assert.notEqual(r.status, 0)
+  const text = readFileSync(join(data, 'live.jsonl'), 'utf8')
+  const [start, end, ...more] = text.trim().split('\n').map(l => JSON.parse(l))
+  assert.equal(more.length, 0)
+  assert.deepEqual([start.event, start.ai, start.cmd, start.session, typeof start.pid], ['start', 'chatgpt', 'ask', 'sess-1', 'number'])
+  assert.deepEqual([end.event, end.id], ['end', start.id])
+  assert.ok(!text.includes('SECRET_PROMPT'))
+  // a dry run starts nothing, so it leaves no line
+  const dry = join(dir, 'dry-data')
+  assert.equal(helper(['ask', '--codex', 'hi'], { HELPER_DATA: dry }).status, 0)
+  assert.ok(!existsSync(join(dry, 'live.jsonl')))
+})
+
 test('the free hub models still refuse course work', () => {
   const r = helper(['ask', '--file', file('csc101/a1.md', 'homework'), 'hi'])
   assert.equal(r.status, 1)
