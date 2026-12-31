@@ -81,7 +81,7 @@ const log = entry => {
 
 // A line when a call starts and one when it ends, however it ends, so AI Village can show it while it runs.
 // Never the prompt. log.jsonl stays the record that usage is counted from.
-const live = (ai, cmd) => {
+const live = (ai, cmd, model) => {
   const id = randomBytes(6).toString('hex')
   const put = entry => {
     try {
@@ -89,7 +89,7 @@ const live = (ai, cmd) => {
       appendFileSync(join(DATA, 'live.jsonl'), `${JSON.stringify({ ts: new Date().toISOString(), ...entry })}\n`)
     } catch {} // only for show: never a reason for a call to fail
   }
-  put({ event: 'start', id, ai, cmd, cwd: process.cwd(), session: process.env.CLAUDE_CODE_SESSION_ID, pid: process.pid })
+  put({ event: 'start', id, ai, cmd, model, cwd: process.cwd(), session: process.env.CLAUDE_CODE_SESSION_ID, pid: process.pid })
   process.on('exit', () => put({ event: 'end', id }))
 }
 
@@ -431,7 +431,7 @@ const ask = async argv => {
   ]
   let model = modelFor(flags.model ?? 'smart')
   const base = await ensureHub()
-  live('hub', 'ask')
+  live('hub', 'ask', model)
   const send = m => hubFetch(base, '/chat/completions', {
     method: 'POST',
     body: JSON.stringify({ model: m, messages, ...(flags['max-tokens'] ? { max_tokens: Number(flags['max-tokens']) } : {}) }),
